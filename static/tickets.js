@@ -193,11 +193,11 @@
 
             showActiveFilters: (filters) => {
                 const active = [];
-                if (filters.id) active.push(`ID: <b>${filters.id}</b>`);
-                if (filters.type) active.push(`Type: <b>${filters.type}</b>`);
-                if (filters.site) active.push(`Site: <b>${filters.site}</b>`);
-                if (filters.database) active.push(`Database: <b>${filters.database}</b>`);
-                if (filters.status) active.push(`Status: <b>${filters.status}</b>`);
+                if (filters.id) active.push(`ID: <b>${esc(filters.id)}</b>`);
+                if (filters.type) active.push(`Type: <b>${esc(filters.type)}</b>`);
+                if (filters.site) active.push(`Site: <b>${esc(filters.site)}</b>`);
+                if (filters.database) active.push(`Database: <b>${esc(filters.database)}</b>`);
+                if (filters.status) active.push(`Status: <b>${esc(filters.status)}</b>`);
                 if (filters.time && filters.time !== 'all') {
                     const labels = { today: "Today", yesterday: "Yesterday", week: "Last 7 Days", month: "Last 30 Days", current_month: "Current Month" };
                     active.push(`Time: <b>${labels[filters.time]}</b>`);

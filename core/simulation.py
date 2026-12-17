@@ -19,8 +19,8 @@ from . import config, history, rules
 from .config import ConfigParams, fmt, utc_naive_to_local_naive
 from .db import local_conn
 from .logger import get_logger
-from .monitoring import alerts_enabled
-from .shadow import MATCH_AFTER, MATCH_BEFORE
+from .constants import MATCH_AFTER, MATCH_BEFORE
+from .rules import alerts_enabled
 from .tickets import real_tickets_since
 
 logger = get_logger(__name__)

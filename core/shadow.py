@@ -18,6 +18,7 @@ from sqlalchemy import text
 
 from . import anomaly, anomaly_ml, history, ticket_log
 from .config import fmt, load_config, now_local, parse, settings
+from .constants import MATCH_AFTER, MATCH_BEFORE
 from .db import fetch_all, local_conn, local_tx
 from .tickets import real_tickets_since
 from .logger import get_logger
@@ -25,8 +26,6 @@ from .logger import get_logger
 logger = get_logger(__name__)
 
 EPISODE_GAP = timedelta(minutes=15)       # deux verdicts séparés de moins de 15 min appartiennent au même épisode
-MATCH_BEFORE = timedelta(minutes=30)      # un ticket « correspond » à un épisode s'il est créé de −30 min …
-MATCH_AFTER = timedelta(minutes=60)       # … à +60 min autour du début de l'épisode
 LEVEL_SHIFT_LOOKBACK_DAYS = 60
 LEVEL_SHIFT_RECENT_DAYS = 3               # on n'enregistre que les ruptures détectées dans les 3 derniers jours
 

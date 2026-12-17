@@ -39,6 +39,19 @@ def test_startup_refuses_when_no_admin_can_connect(monkeypatch, startup_ok):
         validate_startup_state()
 
 
+def test_startup_warns_when_the_cookie_is_not_secure_on_a_public_listener(startup_ok, monkeypatch, caplog):
+    monkeypatch.setenv("APP_HOST", "0.0.0.0")
+    monkeypatch.setattr(type(accounts.settings), "cookie_secure", property(lambda self: False), raising=False)
+    validate_startup_state()
+    assert "COOKIE_SECURE=false" in caplog.text
+
+
+def test_startup_is_quiet_on_loopback(startup_ok, monkeypatch, caplog):
+    monkeypatch.setenv("APP_HOST", "127.0.0.1")
+    validate_startup_state()
+    assert "COOKIE_SECURE=false" not in caplog.text
+
+
 def test_startup_creates_the_initial_admin_when_missing(monkeypatch, startup_ok):
     created = []
     monkeypatch.setattr(accounts, "ensure_initial_admin", lambda: created.append(True) or True)

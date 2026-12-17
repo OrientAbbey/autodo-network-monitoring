@@ -339,3 +339,32 @@ Ordre recommandé :
 | **SEC-C2** secret résiduel | `redact_log_secrets.py` (copie assainie, source intacte) + procédure de rotation documentée | `tests/test_log_redaction.py` ; 76 secrets rédigés sur la copie de vérification |
 
 **Toujours ouvert après ce lot :** la rotation effective du `client_secret` Orange (action externe de l'opérateur), et les constats `Optional`/`Nit` non listés dans le plan.
+
+## 14. Suivi des points `Optional`/`Nit` (branche `fix/optional-review-points`, plan `PLAN_POINTS_OPTIONNELS.md`)
+
+| Constat | Correctif |
+|---|---|
+| **SEC-O1** `CORS_ORIGINS=*` | `config.parse_cors_origins()` refuse `*`, les entrées sans `http(s)://` et ignore les fragments de commentaire `.env` ; `tests/test_config_validation.py` |
+| **SEC-O2** cookie non `Secure` | Avertissement au démarrage si l'écoute n'est pas locale sans `COOKIE_SECURE` ; `tests/test_startup.py` |
+| **SEC-O3** `innerHTML` (tickets.js) | Tous les filtres affichés sont passés par `esc()` |
+| **SEC-O4** noms non échappés (render.js) | `locationName`, libellés de totaux et villes roaming échappés |
+| **SEC-O5** identifiant Orange dans l'URL | `valid_orange_id()` à la réception, `ticket_url()` encode l'identifiant ; `tests/test_orange_ids.py` |
+| **SEC-O6** `joblib.load` | `_models_dir()` restreint les droits POSIX à `0700` et refuse un dossier accessible aux autres comptes ; `tests/test_models_dir.py` |
+| **SEC-O7** limiteur IP non borné | Entrées expirées supprimées, borne `MAX_TRACKED_IPS`, `blocked()` ne crée plus d'entrée ; `tests/test_auth_limiter.py` |
+| **SEC-O8** documentation API publique | `/docs`, `/redoc` et `/openapi.json` désactivés par défaut (`DOCS_ENABLED=true` pour les rouvrir) |
+| **SEC-O10** proxy et origine | `CORS_ORIGINS` documenté dans le README et `.env.example` (nécessaire si le proxy réécrit `Host`) |
+| **SEC-O11** schéma SQLite ancien | `db._sync_sqlite_columns()` ajoute les colonnes manquantes avant les index et les migrations ; `tests/test_sqlite_schema.py` + vérification réelle (30 colonnes) |
+| **ARCH-O5** échecs concurrents | Incrément SQL atomique dans une transaction, verrouillage au 5ᵉ échec |
+| **ARCH-O6** `get_orange()` | Double vérification sous verrou |
+| **ARCH-O7** inversion de couche | `alerts_enabled` déplacé dans `rules.py`, `MATCH_BEFORE/AFTER` dans `constants.py` ; `simulation` n'importe plus `monitoring` ni `shadow` |
+| **ARCH-O8** ligne périmée | `_decide()` renvoie `{**row, **fields}` (état après modification) |
+| **ARCH-N13** limite SSE | Test et ajout sous le même verrou |
+| **PERF-O2** `SELECT *` non borné | `open_with_orange_id(limit)` avec `ORDER BY timestamp LIMIT :n` |
+| **PERF-O3** volumétrie des pages | `PAGE_LIMIT` 1000 → 200, plafond API 5000 → 2000, filtres site/base par `SELECT DISTINCT` |
+| **PERF-O5** sérialisation des alertes | `_alert_payload()` exécuté par `asyncio.to_thread` |
+| **PERF-O7** Futures SSE | `add_done_callback` qui journalise l'échec |
+| **PERF-N1** `stat()` dans la boucle | `load_config()` déporté par `asyncio.to_thread` dans les handlers async |
+| **PERF-O10** `run_cycle` non testé | `tests/test_cycle.py` : cycle concurrent ignoré, échec compté et verrou libéré |
+| **PERF-N2** taille du JSON | `tests/test_realtime.py` : borne du cache de réponses `_BODY_CACHE` |
+
+**Non traités (décisions) :** `PERF-O4` (rétention des tables d'audit : politique volontaire de conservation), `PERF-O1`, `PERF-O6`, `PERF-O9` (optimisations de détail), `SEC-O9` (`/api/ack` public : comportement documenté, décision produit à valider).

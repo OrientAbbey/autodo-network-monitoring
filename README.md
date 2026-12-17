@@ -58,8 +58,10 @@ python main.py                                 # crée/migre le schéma, crée l
   n'existe après la création de l'administrateur initial (`ADMIN_USERNAME` / `ADMIN_PASSWORD`). Le service ne démarre plus « vert » sans source.
 * **Journaux** : ils peuvent contenir des secrets d'API d'anciennes versions. `python redact_log_secrets.py --source app_unified.log`
   écrit une copie assainie (`app_unified.log.redacted`) **sans modifier l'original** ; faire ensuite pivoter les identifiants concernés.
-* Derrière un reverse proxy TLS : `APP_HOST=127.0.0.1`, `COOKIE_SECURE=true`, `TRUSTED_PROXIES=<ip du proxy>`.
+* Derrière un reverse proxy TLS : `APP_HOST=127.0.0.1`, `COOKIE_SECURE=true`, `TRUSTED_PROXIES=<ip du proxy>` (IP exactes, séparées par des virgules).
+  Si le proxy réécrit l'en-tête `Host`, renseigner aussi `CORS_ORIGINS=https://<hôte public>` : sinon les actions POST sont refusées (403, contrôle d'origine).
   Désactiver la mise en tampon pour `/events` (le serveur envoie déjà `X-Accel-Buffering: no`).
+* `DOCS_ENABLED=true` rouvre `/docs`, `/redoc` et `/openapi.json` (désactivés par défaut : ils exposent la carte des routes).
 * **Migration depuis l'ancienne version** : `config.json` (racine) est copié automatiquement dans `DATA_DIR` au premier
   démarrage ; le schéma est migré sans perte (`schema_version`). Supprimer `core/email_recipients.txt` du dépôt et
   renseigner `EMAIL_RECIPIENTS`. **Faire pivoter** les identifiants ExNet (l'auto-login par mot de passe partagé est supprimé).

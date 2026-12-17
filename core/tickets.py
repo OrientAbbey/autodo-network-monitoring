@@ -89,7 +89,7 @@ def load_page(limit: int = 1000, offset: int = 0, status: str | None = None,
 
     Les tickets supprimés (suppression logique) sont masqués sauf demande explicite.
     """
-    where, p = [], {"limit": max(1, min(limit, 5000)), "offset": max(0, offset)}
+    where, p = [], {"limit": max(1, min(limit, 2000)), "offset": max(0, offset)}
     if not include_deleted and status != "deleted":
         where.append("status <> 'deleted'")
     for col, val in (("status", status), ("type", ticket_type), ("database_name", db_key)):
@@ -101,6 +101,14 @@ def load_page(limit: int = 1000, offset: int = 0, status: str | None = None,
         total = fetch_one(conn, f"SELECT COUNT(*) AS n FROM tickets_tb{w}", **{k: v for k, v in p.items() if k in ("status", "type", "database_name")})["n"]
         rows = fetch_all(conn, f"SELECT * FROM tickets_tb{w} ORDER BY (status = 'open') DESC, timestamp DESC LIMIT :limit OFFSET :offset", **p)
     return [_row_to_ticket(r) for r in rows], int(total)
+
+
+def filter_options() -> dict[str, list[str]]:
+    """Valeurs distinctes de site et de base pour les filtres, indépendantes de la page affichée."""
+    with local_conn() as conn:
+        sites = [r[0] for r in conn.execute(text("SELECT DISTINCT site FROM tickets_tb WHERE site <> '' ORDER BY site"))]
+        bases = [r[0] for r in conn.execute(text("SELECT DISTINCT database_name FROM tickets_tb WHERE database_name <> '' ORDER BY database_name"))]
+    return {"sites": sites, "databases": bases}
 
 
 def counts() -> dict:
@@ -508,11 +516,13 @@ def orange_queue_counts() -> dict:
     return {r["state"]: int(r["n"]) for r in rows}
 
 
-def open_with_orange_id() -> list[dict]:
+def open_with_orange_id(limit: int = 50) -> list[dict]:
+    """Tickets ouverts déjà créés chez Orange, au plus ``limit`` (la réconciliation ne traite que les premiers)."""
     with local_conn() as conn:
         return [_row_to_ticket(r) for r in fetch_all(
             conn, "SELECT * FROM tickets_tb WHERE status = 'open' AND orange_sync_state = 'synced' "
-               "AND external_api_ticket_id IS NOT NULL AND external_api_ticket_id <> ''")]
+                  "AND external_api_ticket_id IS NOT NULL AND external_api_ticket_id <> '' "
+                  "ORDER BY timestamp LIMIT :n", n=int(limit))]
 
 
 # ============================================================================
@@ -568,7 +578,7 @@ def _decide(ticket_id: int, condition: str, build_fields: Callable[[dict], dict]
         conn.execute(text(f"UPDATE tickets_tb SET {sets}, version = version + 1 WHERE id = :_id"), {**fields, "_id": ticket_id})
         ticket_log.insert_events(conn, [ticket_log.make_event(ticket_id, kind, message, actor)])
     invalidate_alert_cache()
-    return _row_to_ticket(row)
+    return _row_to_ticket({**row, **fields})          # état APRÈS modification, pas la ligne lue avant l'UPDATE
 
 
 def approve(ticket_id: int, actor: str, orange_enabled: bool) -> dict | None:

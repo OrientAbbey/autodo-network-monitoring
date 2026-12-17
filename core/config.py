@@ -53,6 +53,20 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return os.getenv(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
 
 
+def parse_cors_origins(raw: str) -> tuple:
+    """Origines CORS explicites (http/https), séparées par des virgules.
+
+    ``*`` est refusé : avec ``allow_credentials=True``, Starlette réfléchirait l'origine de l'appelant
+    et les cookies de session seraient lisibles depuis n'importe quel site.
+    """
+    # les fragments de commentaire (« # … ») présents dans .env sont ignorés, pas interprétés comme une origine
+    origins = tuple(o.strip().rstrip("/") for o in (raw or "").split(",") if o.strip() and not o.strip().startswith("#"))
+    for origin in origins:
+        if origin == "*" or not origin.startswith(("http://", "https://")):
+            raise ValueError(f"CORS_ORIGINS invalide : {origin!r} — origines explicites http(s) attendues, jamais '*'")
+    return origins
+
+
 @dataclass(frozen=True)
 class Settings:
     # --- application
@@ -64,7 +78,8 @@ class Settings:
     session_max_hours: int = field(default_factory=lambda: _env_int("SESSION_MAX_HOURS", 12))
     login_max_failures_per_ip: int = field(default_factory=lambda: _env_int("AUTH_MAX_FAILURES", 10))
     cookie_secure: bool = field(default_factory=lambda: _env_bool("COOKIE_SECURE", False))
-    cors_origins: tuple = field(default_factory=lambda: tuple(o.strip() for o in _env("CORS_ORIGINS").split(",") if o.strip()))
+    cors_origins: tuple = field(default_factory=lambda: parse_cors_origins(_env("CORS_ORIGINS")))
+    docs_enabled: bool = field(default_factory=lambda: _env_bool("DOCS_ENABLED", False))
     trusted_proxies: frozenset = field(default_factory=lambda: frozenset(x.strip() for x in _env("TRUSTED_PROXIES").split(",") if x.strip()))
     max_sse_subscribers: int = field(default_factory=lambda: _env_int("MAX_SSE_SUBSCRIBERS", 200))
     # --- backends : base locale MySQL (défaut) ou SQLite (démo), sources DIAGNET réelles ou simulées
