@@ -11,6 +11,7 @@ Choix et justification : voir README § « Décisions techniques ».
 """
 from __future__ import annotations
 
+import re
 import threading
 from contextlib import contextmanager
 from collections.abc import Iterator
@@ -418,11 +419,52 @@ _SQLITE_INDEXES = (
 )
 
 
+def _sqlite_table_names() -> list[str]:
+    return re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", "\n".join(_SQLITE_TABLES))
+
+
+def _sqlite_expected_columns() -> dict[str, dict[str, str]]:
+    """Colonnes du schéma final : le schéma complet est créé sur une base mémoire neuve puis interrogé."""
+    reference = create_engine("sqlite://", poolclass=NullPool)
+    try:
+        with reference.connect() as conn:
+            for statement in _SQLITE_TABLES:
+                conn.execute(text(statement))
+            return {table: {row[1]: row[2] for row in conn.execute(text(f"PRAGMA table_info({table})"))}
+                    for table in _sqlite_table_names()}
+    finally:
+        reference.dispose()
+
+
+def _sync_sqlite_columns(conn) -> list[str]:
+    """Ajoute les colonnes manquantes d'une base SQLite créée par une version antérieure.
+
+    ``CREATE TABLE IF NOT EXISTS`` ne touche pas une table existante : sans cette synchronisation, une ancienne
+    base de démo resterait incomplète alors que toutes les migrations seraient marquées appliquées.
+    """
+    existing_tables = {row[0] for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))}
+    added = []
+    for table, columns in _sqlite_expected_columns().items():
+        if table not in existing_tables:
+            continue
+        present = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table})"))}
+        for column, column_type in columns.items():
+            if column not in present:
+                conn.execute(text(f'ALTER TABLE {table} ADD COLUMN "{column}" {column_type}'))
+                added.append(f"{table}.{column}")
+    return added
+
+
 def _ensure_schema_sqlite() -> bool:
-    """Crée le schéma SQLite final et marque toutes les migrations comme appliquées (idempotent)."""
+    """Crée le schéma SQLite final, complète une base antérieure et marque les migrations appliquées (idempotent)."""
     try:
         with local_tx() as c:
-            for stmt in _SQLITE_TABLES + _SQLITE_INDEXES:
+            for stmt in _SQLITE_TABLES:
+                c.execute(text(stmt))
+            added = _sync_sqlite_columns(c)          # AVANT les index : un index peut référencer une colonne récente
+            if added:
+                logger.info("SQLite : %d colonne(s) ajoutée(s) à une base existante (%s)", len(added), ", ".join(added[:8]))
+            for stmt in _SQLITE_INDEXES:
                 c.execute(text(stmt))
             for version, name, _fn in MIGRATIONS:
                 c.execute(text("INSERT OR IGNORE INTO schema_version (version, name, applied_at) VALUES (:v, :n, :t)"),

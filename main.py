@@ -56,6 +56,10 @@ def validate_startup_state() -> None:
     accounts.ensure_initial_admin()                 # crée l'admin initial si aucun compte (changement imposé)
     if not accounts.list_users():
         raise RuntimeError("Aucun compte administrateur : définir ADMIN_USERNAME / ADMIN_PASSWORD — arrêt")
+    host = os.getenv("APP_HOST", "127.0.0.1")
+    if not settings.cookie_secure and host not in ("127.0.0.1", "localhost", "::1"):
+        logger.warning("COOKIE_SECURE=false avec une écoute sur %s : le cookie de session circulera en clair. "
+                       "Placer un proxy TLS devant l'application et définir COOKIE_SECURE=true.", host)
 
 
 @asynccontextmanager
@@ -93,7 +97,11 @@ async def lifespan(app: FastAPI):
             db.dispose_all()
 
 
-app = FastAPI(title="AUTODO Unified Network Monitoring System", version="3.0.0", lifespan=lifespan)
+# Documentation interactive désactivée par défaut (surface de reconnaissance) ; DOCS_ENABLED=true pour la rouvrir en développement.
+app = FastAPI(title="AUTODO Unified Network Monitoring System", version="3.0.0", lifespan=lifespan,
+              docs_url="/docs" if settings.docs_enabled else None,
+              redoc_url="/redoc" if settings.docs_enabled else None,
+              openapi_url="/openapi.json" if settings.docs_enabled else None)
 
 # CORS : même origine par défaut (aucun en-tête). Origines explicites via CORS_ORIGINS, jamais de joker avec cookies.
 if settings.cors_origins:

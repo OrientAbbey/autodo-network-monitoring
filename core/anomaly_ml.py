@@ -12,6 +12,7 @@ D7 — probabilité qu'une alerte soit un VRAI incident, apprise sur les retours
 """
 from __future__ import annotations
 
+import os
 import re
 import threading
 from datetime import datetime, timedelta
@@ -57,12 +58,31 @@ def require_ml() -> None:
         raise MlUnavailable("scikit-learn et joblib ne sont pas installés (pip install -r requirements-ml.txt)")
 
 
+def too_open(mode: int) -> bool:
+    """Le mode POSIX autorise-t-il un accès (lecture/écriture/exécution) à d'autres que le propriétaire ?"""
+    return bool(mode & 0o077)
+
+
+def _models_dir():
+    """Dossier des modèles, en droits restreints : ``joblib.load`` désérialise un pickle, donc un dossier
+    modifiable par un autre compte permettrait une exécution de code."""
+    directory = settings.models_dir
+    directory.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        if too_open(directory.stat().st_mode):
+            os.chmod(directory, 0o700)
+        mode = directory.stat().st_mode
+        if too_open(mode):
+            raise PermissionError(f"Dossier de modèles accessible à d'autres comptes ({oct(mode & 0o777)}) : "
+                                  "chargement des modèles refusé")
+    return directory
+
+
 def _model_path(name: str):
     """Chemin d'un modèle ; le nom est restreint à [A-Za-z0-9_-] (une clé de base ne doit jamais sortir du dossier)."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", name):
         raise ValueError("nom de modèle invalide")
-    settings.models_dir.mkdir(parents=True, exist_ok=True)
-    return settings.models_dir / f"{name}.joblib"
+    return _models_dir() / f"{name}.joblib"
 
 
 _model_cache: dict[str, tuple[float, dict]] = {}

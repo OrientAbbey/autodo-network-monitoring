@@ -5,6 +5,7 @@ CONSTANTS MODULE - Shared constants for the unified application
 import json
 import os
 import threading
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -165,6 +166,10 @@ reload_database_configurations()
 # GLOBAL CONFIGURATION
 # ============================================================================
 CAMEROON_TZ = ZoneInfo("Africa/Douala")
+
+# Correspondance épisode d'alerte ↔ ticket réel (rapport du mode ombre et simulation « et si ? »)
+MATCH_BEFORE = timedelta(minutes=30)      # un ticket « correspond » à un épisode s'il est créé de −30 min …
+MATCH_AFTER = timedelta(minutes=60)       # … à +60 min autour du début de l'épisode
 
 # Ordonnanceur (renseigné par main.py) et cache du tableau de bord
 scheduler = None

@@ -85,7 +85,7 @@ function updateDashboardDOM(data) {
         const linkPertes = nowRecap?.link?.pertes && nowRecap.link.pertes !== '#' ? nowRecap.link.pertes : null;
         const locationName = names[loc] || loc;
 
-        let row = `<tr${isTotal ? ' class="total-row"' : ` data-db="${esc(loc)}"`}><td class="location-cell">${locationName}</td>`;
+        let row = `<tr${isTotal ? ' class="total-row"' : ` data-db="${esc(loc)}"`}><td class="location-cell">${esc(locationName)}</td>`;
 
         // Traffic columns
         const nowVal = nowRecap?.total?.end ?? '';
@@ -127,7 +127,7 @@ function updateDashboardDOM(data) {
         const safeTotals = totalsData || {};
         const trafficTotals = safeTotals.traffic || {};
         const pertesTotals = safeTotals.pertes || {};
-        let row = `<tr class="total-row"><td class="location-cell">${label}</td>`;
+        let row = `<tr class="total-row"><td class="location-cell">${esc(label)}</td>`;
 
         // Traffic columns
         const totNow = trafficTotals['5min']?.traffic_end ?? '';
@@ -167,7 +167,7 @@ function updateDashboardDOM(data) {
     // Build totals row for TCP+DNS metrics (used by International + GI section)
     const buildTcpDnsTotalRow = (totalsData, label = 'Total') => {
         const safeTotals = totalsData || {};
-        let row = `<tr class="total-row"><td class="location-cell">${label}</td>`;
+        let row = `<tr class="total-row"><td class="location-cell">${esc(label)}</td>`;
 
         const metrics = ['latence', 'tcp_no_response', 'tcp_block_wp_up', 'dns_malformed', 'dns_no_response'];
         // Now for each metric, show the 5min 'end' value, then starts for intervals
@@ -200,7 +200,7 @@ function updateDashboardDOM(data) {
     // Helper function to build TCP metrics table row (for international+gi section)
     const buildTcpMetricsRow = (loc, combinedNames, recapData) => {
         const locationName = combinedNames[loc] || loc;
-        let row = `<tr data-db="${esc(loc)}"><td class="location-cell">${locationName}</td>`;
+        let row = `<tr data-db="${esc(loc)}"><td class="location-cell">${esc(locationName)}</td>`;
 
         // Get links for this location
         const links = recapData['5min'] && recapData['5min'][loc]?.link;
@@ -366,7 +366,7 @@ function updateDashboardDOM(data) {
         let roamingTable = `<table class="data-table"><thead><tr><th>${t('table.city')}</th><th>Roaming IN UP Gp</th><th>Roaming IN UP S8</th><th>Roaming OUT UP</th></tr></thead><tbody>`;
 
         data.roaming_cities.forEach(city => {
-            roamingTable += `<tr><td class="location-cell">${city.charAt(0).toUpperCase() + city.slice(1)}</td>`;
+            roamingTable += `<tr><td class="location-cell">${esc(city.charAt(0).toUpperCase() + city.slice(1))}</td>`;
 
             data.roaming_types.forEach(type => {
                 const location = `${city}_gi_roaming_${type}`;

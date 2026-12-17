@@ -215,7 +215,7 @@ def authenticate(username: str, password: str) -> dict:
     if locked or not row["active"]:
         raise AccountError(INVALID_CREDENTIALS)
     if not password_ok:
-        _register_failure(row["id"], int(row["failed_logins"] or 0) + 1, now)
+        _register_failure(row["id"], now)
         raise AccountError(INVALID_CREDENTIALS)
     with local_tx() as conn:
         conn.execute(text("UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = :t WHERE id = :id"),
@@ -223,16 +223,20 @@ def authenticate(username: str, password: str) -> dict:
     return _public({**row, "failed_logins": 0, "locked_until": None, "last_login_at": now})
 
 
-def _register_failure(user_id: int, failures: int, now: datetime) -> None:
-    """Compte l'échec ; au 5ᵉ, verrouille le compte et remet le compteur à zéro."""
+def _register_failure(user_id: int, now: datetime) -> None:
+    """Compte l'échec dans UNE transaction ; au 5ᵉ, verrouille le compte et remet le compteur à zéro.
+
+    L'incrément est fait en SQL (``failed_logins + 1``) puis relu sous le verrou de ligne de la transaction :
+    deux échecs concurrents ne peuvent plus s'écraser (avant : lecture hors transaction puis écriture de ``lu + 1``).
+    """
     with local_tx() as conn:
+        conn.execute(text("UPDATE users SET failed_logins = failed_logins + 1 WHERE id = :id"), {"id": user_id})
+        failures = int(conn.execute(text("SELECT failed_logins FROM users WHERE id = :id"), {"id": user_id}).scalar() or 0)
         if failures >= MAX_FAILED_LOGINS:
             until = now + timedelta(minutes=LOCK_MINUTES)
             conn.execute(text("UPDATE users SET failed_logins = 0, locked_until = :u WHERE id = :id"),
                          {"u": fmt(until), "id": user_id})
             logger.warning("Compte %s verrouillé jusqu'à %s", user_id, fmt(until))
-        else:
-            conn.execute(text("UPDATE users SET failed_logins = :n WHERE id = :id"), {"n": failures, "id": user_id})
 
 
 # ============================================================================

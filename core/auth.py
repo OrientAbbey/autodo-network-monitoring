@@ -170,27 +170,46 @@ sessions = SessionStore()
 # ============================================================================
 # Limiteur d'échecs de connexion par IP (en plus du verrouillage par compte)
 # ============================================================================
-class RateLimiter:
-    """Max ``limit`` échecs par IP sur ``window`` secondes."""
+MAX_TRACKED_IPS = 10_000            # borne mémoire : X-Forwarded-For peut fournir une infinité d'adresses
 
-    def __init__(self, limit: int = 10, window: int = 900):
-        self.limit, self.window = limit, window
+
+class RateLimiter:
+    """Max ``limit`` échecs par IP sur ``window`` secondes, avec au plus ``max_ips`` adresses suivies."""
+
+    def __init__(self, limit: int = 10, window: int = 900, max_ips: int = MAX_TRACKED_IPS):
+        self.limit, self.window, self.max_ips = limit, window, max_ips
         self._fails: dict[str, deque] = defaultdict(deque)
         self._lock = threading.Lock()
 
-    def _prune(self, ip):
-        queue, now = self._fails[ip], time.time()
+    def _prune(self, ip, now: float):
+        """Retire les échecs expirés de ``ip`` (sans créer d'entrée) et supprime la file devenue vide."""
+        queue = self._fails.get(ip)
+        if queue is None:
+            return deque()
         while queue and queue[0] < now - self.window:
             queue.popleft()
+        if not queue:
+            self._fails.pop(ip, None)
         return queue
+
+    def _evict(self, now: float):
+        """Libère de la place : d'abord les entrées expirées, sinon la plus ancienne activité."""
+        for ip in [ip for ip, queue in self._fails.items() if not queue or queue[-1] < now - self.window]:
+            del self._fails[ip]
+        while len(self._fails) >= self.max_ips:
+            del self._fails[min(self._fails, key=lambda key: self._fails[key][-1])]
 
     def blocked(self, ip) -> bool:
         with self._lock:
-            return len(self._prune(ip)) >= self.limit
+            return len(self._prune(ip, time.time())) >= self.limit
 
     def fail(self, ip):
         with self._lock:
-            self._prune(ip).append(time.time())
+            now = time.time()
+            self._prune(ip, now)
+            if ip not in self._fails and len(self._fails) >= self.max_ips:
+                self._evict(now)
+            self._fails[ip].append(now)
 
     def reset(self):
         with self._lock:

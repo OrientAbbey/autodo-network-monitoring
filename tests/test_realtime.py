@@ -76,6 +76,14 @@ def test_gzip_response_is_one_gzip_member_identical_in_content_and_shared_betwee
     assert gz.decompress(dashboard._BODY_CACHE[(zipped.headers["etag"], True)]) == plain.content
 
 
+def test_the_body_cache_is_bounded():
+    dashboard._BODY_CACHE.clear()
+    for i in range(dashboard._BODY_CACHE_MAX + 10):
+        dashboard._response_body(f'W/"{i}"', False, b'{"x":1', b'"a":' + str(i).encode())
+    assert len(dashboard._BODY_CACHE) <= dashboard._BODY_CACHE_MAX
+    dashboard._BODY_CACHE.clear()
+
+
 def test_a_new_cycle_never_serves_a_stale_cached_body(client):
     dashboard._BODY_CACHE.clear()
     publish_cycle()

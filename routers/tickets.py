@@ -13,7 +13,7 @@ from core.logger import get_logger
 
 logger = get_logger(__name__)
 tickets_router = APIRouter()
-PAGE_LIMIT = 1000        # tickets envoyés à la page (les ouverts d'abord) ; le reste via /tickets/api?offset=
+PAGE_LIMIT = 200         # tickets envoyés à la page (les ouverts d'abord) ; le reste via /tickets/api?offset=
 supervision = auth.require_role("supervision")
 
 
@@ -25,12 +25,12 @@ def _json(data, status_code: int = 200) -> Response:
 def tickets_view(request: Request):
     """Page /tickets : première page de tickets et options des filtres (types, sites, bases, statuts, périodes)."""
     rows, total = tickets.load_page(limit=PAGE_LIMIT)
-    sites = sorted({t["site"] for t in rows if t.get("site")})
-    dbs = sorted({t["database_name"] for t in rows if t.get("database_name")})
+    options = tickets.filter_options()               # SELECT DISTINCT : un filtre ne doit pas dépendre de la page affichée
     filter_options = {
         "types": [{"value": "traffic", "label": "Traffic"}, {"value": "pertes", "label": "Pertes"},
                   {"value": "db_down", "label": "DB_DOWN"}],
-        "sites": [{"value": s, "label": s} for s in sites], "databases": [{"value": d, "label": d} for d in dbs],
+        "sites": [{"value": s, "label": s} for s in options["sites"]],
+        "databases": [{"value": d, "label": d} for d in options["databases"]],
         "statuses": [{"value": "open", "label": "Open"}, {"value": "closed", "label": "Closed"}],
         "time_periods": [{"value": "all", "label": "All Time"}, {"value": "today", "label": "Today"},
                          {"value": "yesterday", "label": "Yesterday"}, {"value": "week", "label": "Last 7 Days"},
@@ -40,7 +40,7 @@ def tickets_view(request: Request):
 
 
 @tickets_router.get("/api")
-def get_tickets(limit: int = Query(PAGE_LIMIT, ge=1, le=5000), offset: int = Query(0, ge=0),
+def get_tickets(limit: int = Query(PAGE_LIMIT, ge=1, le=2000), offset: int = Query(0, ge=0),
                 status: str | None = Query(None, pattern="^(open|closed|deleted)$"),
                 type: str | None = Query(None, pattern="^(traffic|pertes|db_down)$"),
                 database: str | None = Query(None, max_length=50)):
@@ -99,7 +99,7 @@ async def _remove_ticket(action: str, ticket_id: int, body: ReasonBody, request:
     ticket = await asyncio.to_thread(function, ticket_id, session.username, body.reason.strip() or "sans motif")
     if ticket is None:
         raise HTTPException(409, "Action impossible sur ce ticket (déjà traité ou inexistant)")
-    minutes = int(load_config().get("rejection_silence_minutes", 0))
+    minutes = int((await asyncio.to_thread(load_config)).get("rejection_silence_minutes", 0))
     window = await asyncio.to_thread(governance.silence_after_rejection, ticket["database_name"], session.username, minutes)
     await asyncio.to_thread(governance.audit, session.username, get_real_ip(request), f"ticket_{action}", str(ticket_id),
                             {"base": ticket["database_name"], "reason": body.reason, "silence_minutes": minutes if window else 0})

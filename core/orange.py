@@ -13,11 +13,13 @@ périodique) crée les tickets chez Orange puis restaure ceux qui ont été ferm
 """
 from __future__ import annotations
 
+import re
 import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from collections.abc import Callable
+from urllib.parse import quote
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -35,6 +37,17 @@ ORIGIN = {"id": "J", "label": "Incident"}
 RESTORE_CAUSE = [{"problemDetail": {"id": "315677", "label": "Alarm defect"},
                   "problemCategory": {"id": "107", "label": "Degraded Service"}}]
 DESCRIPTION_MAX = 2500
+ORANGE_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,128}")
+
+
+def valid_orange_id(value) -> bool:
+    """Un identifiant de ticket Orange ne doit jamais pouvoir sortir du chemin de l'API (``../``, ``?``, ``#``…)."""
+    return bool(ORANGE_ID_PATTERN.fullmatch(str(value or "")))
+
+
+def ticket_url(base: str, orange_id) -> str:
+    """URL d'un ticket Orange : identifiant encodé (défense en profondeur si la base locale était altérée)."""
+    return f"{base}/{quote(str(orange_id), safe='')}"
 
 
 @dataclass
@@ -160,6 +173,8 @@ class OrangeClient:
             oid = (res.data or {}).get("id") or (res.data or {}).get("ticketId")
             if not oid:
                 return Result(False, retryable=False, ambiguous=True, error="réponse sans identifiant de ticket")
+            if not valid_orange_id(oid):
+                return Result(False, retryable=False, ambiguous=True, error="identifiant de ticket Orange invalide")
             res.orange_id = str(oid)
         return res
 
@@ -170,7 +185,7 @@ class OrangeClient:
         return str(items[0]["id"]) if res.ok and items else None
 
     def get_status(self, orange_id: str) -> Result:
-        res = self._call("GET", f"{self.base}/{orange_id}")
+        res = self._call("GET", ticket_url(self.base, orange_id))
         if res.ok:
             entries = (res.data or {}).get("status", []) or []
             current = next((e.get("code") for e in entries if str(e.get("isCurrentStatus")).lower() == "true"), None)
@@ -181,7 +196,7 @@ class OrangeClient:
         payload = {"status": {"code": "Restored", "isCurrentStatus": "true",
                               "startDate": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
                    "troubleCause": RESTORE_CAUSE}
-        return self._call("PUT", f"{self.base}/{orange_id}", json=payload, headers={"X-HTTP-Method-Override": "PATCH"})
+        return self._call("PUT", ticket_url(self.base, orange_id), json=payload, headers={"X-HTTP-Method-Override": "PATCH"})
 
     def add_note(self, orange_id: str, message: str, author: str = "AUTODO", when: datetime | None = None) -> Result:
         """Ajoute une note au ticket distant (PUT + ``X-HTTP-Method-Override: PATCH``).
@@ -191,7 +206,7 @@ class OrangeClient:
         """
         stamp = (when or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
         payload = {"note": [{"text": message[:2000], "author": author, "date": stamp}]}
-        return self._call("PUT", f"{self.base}/{orange_id}", json=payload, headers={"X-HTTP-Method-Override": "PATCH"})
+        return self._call("PUT", ticket_url(self.base, orange_id), json=payload, headers={"X-HTTP-Method-Override": "PATCH"})
 
     def test_connection_light(self) -> dict:
         """État sans appel réseau (pour /api/status)."""
@@ -318,7 +333,7 @@ def reconcile(client: OrangeClient, now: str | None = None, max_tickets: int = 5
     if not client.configured:
         return stats
     now = now or fmt(now_local().replace(tzinfo=None))
-    for t in tickets.open_with_orange_id()[:max_tickets]:
+    for t in tickets.open_with_orange_id(max_tickets):
         if client.breaker.state == "open":
             break
         res = client.get_status(t["external_api_ticket_id"])

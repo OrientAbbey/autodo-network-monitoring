@@ -28,12 +28,16 @@ logger = get_logger(__name__)
 TRAFFIC_COLS = ("tcp_dw", "udp_dw", "icmp_dw", "other_dw")
 _cycle_lock = threading.Lock()
 _orange: orange.OrangeClient | None = None
+_orange_lock = threading.Lock()
 
 
 def get_orange() -> orange.OrangeClient:
+    """Client Orange unique, construit une seule fois même si le premier cycle et la première requête HTTP arrivent ensemble."""
     global _orange
     if _orange is None:
-        _orange = orange.OrangeClient()
+        with _orange_lock:
+            if _orange is None:
+                _orange = orange.OrangeClient()
     return _orange
 
 
@@ -102,15 +106,7 @@ def widest_drop_window(cfg: dict, overrides: dict) -> int:
     return max(wanted)
 
 
-def alerts_enabled(db_key: str, cfg: dict) -> bool:
-    """Interrupteurs « alerts_enable_* » : créer (ou non) des tickets par catégorie de base (international, gi, roaming)."""
-    if db_key in constants.LABELS.get("international", {}):
-        return bool(cfg.get("alerts_enable_international", True))
-    if db_key in constants.LABELS.get("utilisateur", {}):
-        return bool(cfg.get("alerts_enable_gi", True))
-    if "roaming" in db_key:
-        return bool(cfg.get("alerts_enable_roaming", False))
-    return True
+alerts_enabled = rules.alerts_enabled      # règle pure partagée avec la simulation (alias conservé pour les tests)
 
 
 # ============================================================================
@@ -334,9 +330,19 @@ def publish_threadsafe(event: dict) -> None:
     if loop is None or app is None or loop.is_closed():
         return
     try:
-        asyncio.run_coroutine_threadsafe(sse_publish({**event, "at": now_local().isoformat(timespec="seconds")}, app), loop)
+        future = asyncio.run_coroutine_threadsafe(sse_publish({**event, "at": now_local().isoformat(timespec="seconds")}, app), loop)
+        future.add_done_callback(_publish_done)          # sans cela, une exception resterait « never retrieved »
     except Exception:
         logger.exception("Publication SSE impossible")
+
+
+def _publish_done(future) -> None:
+    """Consomme le résultat de la publication : journalise l'échec au lieu de le perdre."""
+    if future.cancelled():
+        return
+    error = future.exception()
+    if error is not None:
+        logger.warning("Publication SSE non délivrée : %s", error)
 
 
 def viewer_count() -> int:

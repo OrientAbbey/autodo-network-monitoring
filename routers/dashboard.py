@@ -84,7 +84,7 @@ async def api_dashboard_data(request: Request, response: Response, status: str |
         raise HTTPException(503, "Données en cours de préparation", headers={"Retry-After": "10"})
     filters = {key: value for key, value in (("status", status), ("type", type), ("period", period)) if value}
     alerts, summary = await asyncio.gather(asyncio.to_thread(tickets.dashboard_alerts, filters), asyncio.to_thread(tickets.alerts_summary))
-    payload = orjson.dumps({"alertes": alerts, "resume": summary}, default=str)[1:-1]        # sans accolades : se greffe au JSON du cycle
+    payload = await asyncio.to_thread(_alert_payload, alerts, summary)                      # sérialisation hors de la boucle
     etag = f'W/"{version}-{zlib.crc32(payload):08x}"'
     headers = {**dict(response.headers), "ETag": etag, "Cache-Control": "no-cache"}
     if _etag_matches(request.headers.get("if-none-match"), etag):
@@ -94,6 +94,11 @@ async def api_dashboard_data(request: Request, response: Response, status: str |
     if use_gzip:
         headers.update({"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})        # déjà compressé : le middleware ne le refait pas
     return Response(body, media_type="application/json", headers=headers)
+
+
+def _alert_payload(alerts, summary) -> bytes:
+    """Alertes + résumé sérialisés SANS les accolades : ils se greffent au JSON du cycle."""
+    return orjson.dumps({"alertes": alerts, "resume": summary}, default=str)[1:-1]
 
 
 _BODY_CACHE: dict[tuple[str, bool], bytes] = {}
@@ -126,10 +131,10 @@ def format_sse(event: dict) -> str:
 async def sse_events(request: Request):
     """Flux temps réel (Server-Sent Events) : signale aux navigateurs qu'un nouveau cycle est disponible ; limité à `max_sse_subscribers` connexions."""
     app = request.app
-    if len(app.state.sse_subscribers) >= settings.max_sse_subscribers:
-        raise HTTPException(503, "Trop de connexions temps réel")
     queue: asyncio.Queue = asyncio.Queue(maxsize=6)
-    async with app.state.sse_subscribers_lock:
+    async with app.state.sse_subscribers_lock:               # test ET ajout sous le même verrou (pas de dépassement concurrent)
+        if len(app.state.sse_subscribers) >= settings.max_sse_subscribers:
+            raise HTTPException(503, "Trop de connexions temps réel")
         app.state.sse_subscribers.add(queue)
 
     async def stream_events():
@@ -155,7 +160,7 @@ async def sse_events(request: Request):
 # ---------------------------------------------------------------- configuration
 @dashboard_router.get("/api/config")
 async def get_config():
-    return _json(load_config())
+    return _json(await asyncio.to_thread(load_config))       # lecture de fichier hors de la boucle
 
 
 @dashboard_router.get("/api/presence")

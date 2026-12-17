@@ -11,7 +11,24 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from . import constants
 from .config import TS_FMT, parse
+
+
+def alerts_enabled(db_key: str, cfg: dict) -> bool:
+    """Interrupteurs « alerts_enable_* » : autoriser (ou non) la CRÉATION de tickets par catégorie de base.
+
+    Cette règle est pure (elle ne lit que ``constants.LABELS`` et la configuration passée) : elle vit ici
+    pour que l'orchestrateur (``monitoring``) et la simulation « et si ? » partagent la même brique sans
+    que la simulation dépende de l'orchestrateur.
+    """
+    if db_key in constants.LABELS.get("international", {}):
+        return bool(cfg.get("alerts_enable_international", True))
+    if db_key in constants.LABELS.get("utilisateur", {}):
+        return bool(cfg.get("alerts_enable_gi", True))
+    if "roaming" in db_key:
+        return bool(cfg.get("alerts_enable_roaming", False))
+    return True
 
 
 # ============================================================================
