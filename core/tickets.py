@@ -396,12 +396,18 @@ def _last_value(values: list) -> float | None:
 
 
 def apply_actions(ctx: DbContext, actions: list[rules.Action], tickets_by_type: dict, changes: ChangeSet,
-                  id_factory: Callable[[], int] = next_id) -> None:
-    """Traduit les actions décidées par ``rules.plan_actions`` en changements (sans toucher à la base)."""
+                  id_factory: Callable[[], int] = next_id, create_allowed: bool = True) -> None:
+    """Traduit les actions décidées par ``rules.plan_actions`` en changements (sans toucher à la base).
+
+    ``create_allowed=False`` (interrupteur d'alertes de la catégorie désactivé) ne bloque que les CRÉATIONS :
+    les tickets ouverts restent mis à jour et fermés normalement.
+    """
     traffic_t, pertes_t = tickets_by_type.get("traffic"), tickets_by_type.get("pertes")
     loss_last = ctx.loss_values[-1]["value"] if ctx.loss_values else 0.0
     new_traffic: dict | None = None
     for a in actions:
+        if not create_allowed and a.kind.startswith("create_"):
+            continue
         if a.kind == "create_traffic":
             new_traffic = _new_ticket(ctx, "traffic", ctx.traffic_values, ctx.traffic.reason, ctx.traffic.category, id_factory)
             if a.attach_pertes:
@@ -443,14 +449,19 @@ def apply_actions(ctx: DbContext, actions: list[rules.Action], tickets_by_type: 
 
 def apply_db_down(ctx_db_key: str, state: str, minutes: float, last_update_str: str | None, now: str, cfg: dict,
                   open_ticket: dict | None, cs: ChangeSet, orange_enabled: bool,
-                  id_factory: Callable[[], int] = next_id) -> None:
-    """Tickets « base de données figée » : création / rafraîchissement / fermeture avec hystérésis."""
+                  id_factory: Callable[[], int] = next_id, create_allowed: bool = True) -> None:
+    """Tickets « base de données figée » : création / rafraîchissement / fermeture avec hystérésis.
+
+    ``create_allowed=False`` (interrupteur d'alertes désactivé) rafraîchit et ferme les tickets existants, sans en créer.
+    """
     site = constants.DB_CONFIGS.get(ctx_db_key, {}).get("site", "Site inconnu")
     values = [{"timestamp": last_update_str or now, "value": minutes}]
     if state == "down":
         desc = rules.db_down_description(site, minutes, last_update_str or "?", now, cfg["db_down_threshold_minutes"])
         reason = rules.db_down_reason(ctx_db_key, minutes)
         if open_ticket is None:
+            if not create_allowed:
+                return
             c = DbContext(ctx_db_key, now, values, [], rules.Verdict(False), rules.Verdict(False), None, cfg,
                           orange_enabled=orange_enabled)
             t = _new_ticket(c, "db_down", values, reason, 1, id_factory, description=desc, timestamp=last_update_str or now)

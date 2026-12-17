@@ -366,7 +366,8 @@ async def train_detector(key: str, request: Request, body: TrainBody = TrainBody
         raise HTTPException(501, str(error)) from None
     except anomaly_ml.NotEnoughData as error:
         raise HTTPException(422, str(error)) from None
-    governance.audit(session.username, get_real_ip(request), "detector_train", key, {k: v for k, v in result.items() if k != "trained"})
+    await asyncio.to_thread(governance.audit, session.username, get_real_ip(request), "detector_train", key,
+                            {k: v for k, v in result.items() if k != "trained"})
     return _json(result)
 
 

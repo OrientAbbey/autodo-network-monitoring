@@ -86,7 +86,8 @@ async def approve_ticket(ticket_id: int, request: Request, session=supervision):
     ticket = await asyncio.to_thread(tickets.approve, ticket_id, session.username, monitoring.get_orange().configured)
     if ticket is None:
         raise HTTPException(409, "Ce ticket n'est pas (ou plus) en attente de validation")
-    governance.audit(session.username, get_real_ip(request), "ticket_approve", str(ticket_id), {"base": ticket["database_name"]})
+    await asyncio.to_thread(governance.audit, session.username, get_real_ip(request), "ticket_approve", str(ticket_id),
+                            {"base": ticket["database_name"]})
     await asyncio.to_thread(_email_after_approval, ticket_id)
     await _announce(request)
     return _json({"ok": True})
@@ -100,8 +101,8 @@ async def _remove_ticket(action: str, ticket_id: int, body: ReasonBody, request:
         raise HTTPException(409, "Action impossible sur ce ticket (déjà traité ou inexistant)")
     minutes = int(load_config().get("rejection_silence_minutes", 0))
     window = await asyncio.to_thread(governance.silence_after_rejection, ticket["database_name"], session.username, minutes)
-    governance.audit(session.username, get_real_ip(request), f"ticket_{action}", str(ticket_id),
-                     {"base": ticket["database_name"], "reason": body.reason, "silence_minutes": minutes if window else 0})
+    await asyncio.to_thread(governance.audit, session.username, get_real_ip(request), f"ticket_{action}", str(ticket_id),
+                            {"base": ticket["database_name"], "reason": body.reason, "silence_minutes": minutes if window else 0})
     await _announce(request)
     return _json({"ok": True, "silence_minutes": minutes if window else 0})
 
@@ -120,7 +121,8 @@ async def delete_ticket(ticket_id: int, request: Request, body: ReasonBody = Rea
 async def comment_ticket(ticket_id: int, body: CommentBody, request: Request, session=supervision):
     if not await asyncio.to_thread(tickets.add_comment, ticket_id, session.username, body.message.strip(), body.send_to_orange):
         raise HTTPException(404, "Ticket introuvable")
-    governance.audit(session.username, get_real_ip(request), "ticket_comment", str(ticket_id), {"send_to_orange": body.send_to_orange})
+    await asyncio.to_thread(governance.audit, session.username, get_real_ip(request), "ticket_comment", str(ticket_id),
+                            {"send_to_orange": body.send_to_orange})
     return _json({"ok": True})
 
 
@@ -128,7 +130,8 @@ async def comment_ticket(ticket_id: int, body: CommentBody, request: Request, se
 async def feedback_ticket(ticket_id: int, body: FeedbackBody, request: Request, session=supervision):
     if not await asyncio.to_thread(tickets.set_feedback, ticket_id, body.label, session.username):
         raise HTTPException(404, "Ticket introuvable")
-    governance.audit(session.username, get_real_ip(request), "ticket_feedback", str(ticket_id), {"label": body.label})
+    await asyncio.to_thread(governance.audit, session.username, get_real_ip(request), "ticket_feedback", str(ticket_id),
+                            {"label": body.label})
     return _json({"ok": True})
 
 

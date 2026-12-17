@@ -234,8 +234,9 @@ def shadow_report(days: int = 7) -> dict:
     """
     since = history.utc_now() - timedelta(days=days)
     with local_conn() as conn:
-        verdicts = fetch_all(conn, "SELECT detector, db_key, ts, score, explanation FROM detector_verdicts WHERE ts >= :s "
-                                   "ORDER BY detector, db_key, ts", s=fmt(since))
+        verdicts = [{**v, "ts": parse(v["ts"])} for v in      # SQLite renvoie du texte, MySQL un datetime
+                    fetch_all(conn, "SELECT detector, db_key, ts, score, explanation FROM detector_verdicts WHERE ts >= :s "
+                                    "ORDER BY detector, db_key, ts", s=fmt(since))]
     tickets = real_tickets_since(since)
     episodes = _episodes(verdicts)
     report: dict[str, dict] = {}

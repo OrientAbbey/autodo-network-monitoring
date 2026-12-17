@@ -320,3 +320,22 @@ Ordre recommandé :
 6. **Code mort (traité)** — suppressions de la section 9 effectuées après accord ; `KINDS` et `hello` conservés car utilisés par les tests.
 
 **Ce qui a été fait dans ce lot :** 12 fichiers de documentation/configuration corrigés (dont le nouveau `.dockerignore`), migration `meteorjson`, régénération des trois verrous, suppression du code mort validé ; `REVUE_CODE.md`, `REVUE_CODE_AUTODO.md` et `REVUE_CHECKPOINT.md` préservés.
+
+## 13. Suivi des correctifs (branche `fix/next-review-points`, plan `PLAN_POINTS_SUIVANTS.md`)
+
+| Constat | Correctif | Test ajouté ou vérification |
+|---|---|---|
+| **SEC-R1** démarrage sans compte | `validate_startup_state()` dans `main.py` : `RuntimeError` si aucun compte après `ensure_initial_admin()` | `tests/test_startup.py` (5 cas) |
+| **ARCH-R3 / SEC-R2** config illisible ⇒ 0 base | Même fonction : rechargement forcé et `RuntimeError` si `DB_CONFIGS` vide ou illisible | `tests/test_startup.py` |
+| **ARCH-R1** `ts` texte sous SQLite | `history.instant()` normalise `load_series`, `values_at`, `traffic_grid` et les mini-courbes ; `shadow.shadow_report` convertit les verdicts | `tests/test_history_types.py` + vérification réelle en mode SQLite |
+| **ARCH-R2** `DELETE … LIMIT` sous SQLite | `db.purge_sql()` + `db.delete_older_than()` partagés par `history.purge` et `analytics.purge` | `tests/test_purge_sql.py` (exécution sqlite3 réelle) + vérification SQLite |
+| **ARCH-R4** interrupteurs gelant les tickets | Seules les créations sont bloquées (`apply_actions`/`apply_db_down(create_allowed=…)`) ; mises à jour et fermetures conservées | `tests/test_ticket_workflow.py` (3 tests, exécutés en CI avec MariaDB) + vérification SQLite |
+| **SEC-R3** watchdog muet | `notify_internal` retourne le `Future` ; le drapeau n'est maintenu qu'en cas de livraison réussie | `tests/test_watchdog.py` |
+| **SEC-R4** arrêt non borné | `shutdown_scheduler()` borné à 10 s (< grâce uvicorn 15 s), nettoyage garanti en `finally` | `tests/test_startup.py` |
+| **PERF-R1** audits synchrones | Les 4 audits de `routers/tickets.py` et celui de `train_detector` passent par `asyncio.to_thread` | Suite complète |
+| **PERF-R2** tests ML ignorés en CI | CI : installation de `requirements-ml.lock.txt` + garde-fou `import sklearn` | CI |
+| Garde-fou front jamais exécuté | CI : `npm install -g eslint@9 globals` | Vérifié localement (test vert) |
+| Build Docker non vérifié | CI : `docker build` puis contrôle d'absence de `.env`, `db_config.json`, `data`, `.git`, `.venv`, logs | CI |
+| **SEC-C2** secret résiduel | `redact_log_secrets.py` (copie assainie, source intacte) + procédure de rotation documentée | `tests/test_log_redaction.py` ; 76 secrets rédigés sur la copie de vérification |
+
+**Toujours ouvert après ce lot :** la rotation effective du `client_secret` Orange (action externe de l'opérateur), et les constats `Optional`/`Nit` non listés dans le plan.
