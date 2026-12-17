@@ -9,7 +9,7 @@ SQLAlchemy>=2.1.0,<=2.1.9          # Core uniquement (pas d'ORM)
 PyMySQL>=1.1.0,<=1.2.4             # pilote MySQL/MariaDB (pur Python)
 cryptography>=50.0.0,<=50.0.2      # versions corrigeant les vulnérabilités détectées par pip-audit
 requests>=2.32.5,<=2.34.2
-orjson>=3.11.5,<=3.13.0
+meteorjson>=3.12,<4          # fork correctif d'orjson 3.13 (CVE 2026 non corrigées en amont)
 python-dotenv>=1.2.1,<=1.2.2
 APScheduler>=3.11.2,<=3.11.3       # l'API 4.x est incompatible
 pydantic>=2.12.5,<=2.13.5

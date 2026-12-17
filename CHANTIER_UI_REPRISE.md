@@ -1,5 +1,7 @@
 # Reprise du chantier UI — ce qui est fait, ce qui reste, et COMMENT le refaire
 
+> **Document historique — état au 06/11/2026.** Les lots U3 à U7 marqués en attente ci-dessous ont depuis été réalisés et testés ; l'état final fait foi dans `CHANTIER_UI.md` §6 et §10 (contrastes AA : 0 échec sur 9 vues ; 301 + 81 tests verts). Ce document est conservé comme « oracle » des mesures de la première réalisation.
+
 Écrit après la perte de l'environnement du 06/11/2026 : les lots U0 à U5 avaient été réalisés une première fois mais jamais sauvegardés.
 Ils ont été **rejoués** depuis le bundle `FINAL` du 24/10 ; ce document décrit exactement ce qui reste à rejouer, avec les valeurs
 mesurées lors de la première réalisation (« oracle ») pour vérifier que le résultat est identique.

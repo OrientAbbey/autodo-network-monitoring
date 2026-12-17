@@ -1,6 +1,6 @@
 # AUTODO — supervision réseau, tickets et synchronisation Orange
 
-Application FastAPI mono-processus : lit les compteurs de ≈ 20 bases **DIAGNET (lecture seule)** toutes les 5 minutes,
+Application FastAPI mono-processus : lit les compteurs de ≈ 19 bases **DIAGNET (lecture seule)** toutes les 5 minutes,
 affiche un tableau de bord temps réel, ouvre/suit/ferme des tickets (base locale), les synchronise avec l'**API Orange
 (CALYPSO)** et notifie par e-mail.
 
@@ -31,7 +31,7 @@ core/                   toute la logique, un module = une responsabilité
   monitoring.py         cycle de supervision, tâches périodiques, watchdog, SSE (publication depuis le thread du cycle)
   ratelimit.py  logger.py
 routers/                routes HTTP : dashboard.py (pages, données, SSE, accusés), account.py (connexion), admin.py (supervision + admin), tickets.py
-templates/ static/      interface (refonte graphique : jetons dans static/css/tokens.css, voir CHANTIER_UI.md ; mesures reproductibles : demo/ui_audit.py) (aucun script inline : CSP stricte) ; static/js/ : scripts classiques à portée globale partagée, chargés dans
+templates/ static/      interface (refonte graphique : jetons dans static/css/tokens.css, voir CHANTIER_UI.md ; mesures reproductibles : demo/ui_audit.py, validation manuelle hors CI) (aucun script inline : CSP stricte) ; static/js/ : scripts classiques à portée globale partagée, chargés dans
                         l'ordre common → i18n → prefs → session → sound → … (voir les <script> de chaque gabarit) ; static/app-ui.css = composants communs
 tests/                  unitaires + sécurité + intégration MariaDB ; tests/e2e : Playwright (pile complète simulée)
 demo/                   données simulées, faux API Orange, puits SMTP, prototype de détection, captures d'écran avant/après (voir demo/README.md)
@@ -42,9 +42,10 @@ REVUE_CODE_AUTODO.md    revue de code et journal des correctifs
 ## Installation
 
 ```bash
-python3.12 -m venv .venv && . .venv/bin/activate   # Python 3.12 requis
-pip install -r requirements.lock.txt           # versions exactes validées ; requirements.txt = bornes (<=)
-cp .env.example .env && $EDITOR .env           # ADMIN_USERNAME / ADMIN_PASSWORD : admin INITIAL (changement forcé à la 1re connexion)
+python3.12 -m venv .venv && . .venv/bin/activate   # Python 3.12 ; seuls les verrous 3.12 sont validés
+pip install -r requirements.lock.txt           # versions exactes validées ; requirements.txt = bornes min/max validées
+cp .env.example .env && $EDITOR .env           # toujours repartir de l'exemple : un .env ancien contient des variables supprimées
+                                               # ADMIN_USERNAME / ADMIN_PASSWORD : admin INITIAL (changement forcé à la 1re connexion)
 cp db_config.example.json db_config.json       # sources DIAGNET (hôte, base, site…)
 cp email_recipients.example.txt email_recipients.txt   # ou EMAIL_RECIPIENTS dans .env
 pip install -r requirements-ml.lock.txt        # OPTIONNEL : remplace le verrou ci-dessus, ajoute D4/D7 (Isolation Forest)
@@ -52,7 +53,7 @@ python main.py                                 # crée/migre le schéma, crée l
 ```
 
 * **Un seul worker** : sessions, cache du tableau de bord, ordonnanceur et abonnés SSE sont en mémoire (ne pas lancer
-  `--workers N`). Déploiement : `Dockerfile` (utilisateur non-root, volume `/data`) ou `autodo.service` (systemd durci).
+  `--workers N`). Déploiement : `Dockerfile` (utilisateur non-root, volume `/data`) ou `autodo.service` (systemd durci) — voir « Déploiement » ci-dessous.
 * Derrière un reverse proxy TLS : `APP_HOST=127.0.0.1`, `COOKIE_SECURE=true`, `TRUSTED_PROXIES=<ip du proxy>`.
   Désactiver la mise en tampon pour `/events` (le serveur envoie déjà `X-Accel-Buffering: no`).
 * **Migration depuis l'ancienne version** : `config.json` (racine) est copié automatiquement dans `DATA_DIR` au premier
@@ -62,6 +63,36 @@ python main.py                                 # crée/migre le schéma, crée l
   `/data-management`, qui redirige vers `/admin`). Au premier démarrage sans aucun compte, `ADMIN_USERNAME` / `ADMIN_PASSWORD` créent
   l'administrateur initial ; **retirer ADMIN_PASSWORD du `.env` ensuite** (il n'est plus lu tant qu'un compte existe). La table `logs`
   est renommée `logs_archived` (migration 6, aucune donnée détruite ; à supprimer à la main quand vous l'aurez vérifiée).
+
+## Déploiement
+
+### Docker
+
+Le `Dockerfile` part de `python:3.12-slim`, installe `requirements.lock.txt`, exécute sous l'utilisateur non-root `autodo` et monte `/data`.
+**Ne jamais construire l'image sans le `.dockerignore` fourni** : sans lui, `COPY . .` embarquerait `.env`, `db_config.json`, les bases SQLite de
+`data/`, les journaux, le `.venv`, `.git` et les documents de revue non suivis dans l'image finale. Vérifier après construction qu'aucun secret
+n'apparaît dans l'image (`docker run --rm <image> sh -c 'ls -a /app | head'`).
+
+```bash
+docker build -t autodo .
+docker run --rm -p 8501:8501 -v autodo-data:/data --env-file .env autodo
+```
+
+### systemd
+
+`autodo.service` attend une installation séparée (le dépôt reste dans `/opt/autodo`, l'environnement dans `.env`, les données dans `/var/lib/autodo`) :
+
+```bash
+useradd --create-home --system autodo
+install -d -o autodo -g autodo /opt/autodo /var/lib/autodo
+# copier le dépôt dans /opt/autodo puis installer le venv Python 3.12 et les dépendances verrouillées
+sudo -u autodo bash -c 'cd /opt/autodo && python3.12 -m venv .venv && .venv/bin/pip install -r requirements.lock.txt'
+cp .env.example /opt/autodo/.env && sudo -u autodo $EDITOR /opt/autodo/.env   # puis db_config.json, email_recipients.txt
+install -m 644 autodo.service /etc/systemd/system/autodo.service
+systemctl daemon-reload && systemctl enable --now autodo
+```
+
+Le service déclare `After=network-online.target mariadb.service` : ne pas l'activer avant que la base locale soit joignable.
 
 ## Décisions techniques
 
@@ -82,10 +113,12 @@ lectures de 12 lignes, 5 000 lignes en lot) :
 | Garde-fou lecture seule DIAGNET | à bricoler | événement `connect` (session `READ ONLY` + délai serveur) |
 | Dépendance | C-ext ou pur ; versionnage atypique | PyMySQL pur Python (+ `cryptography` pour MySQL 8) |
 
+*Benchmark mesuré avant la montée de version : la colonne SQLAlchemy correspond à 2.1.3 + PyMySQL 1.2.3. Les versions livrées sont **SQLAlchemy 2.1.9 + PyMySQL 1.2.4** (`requirements.lock.txt`) ; le benchmark n'a pas été rejoué après la montée.*
+
 → Les performances sont équivalentes à cette échelle ; **les différences décisives sont structurelles** : pool qui
 attend plutôt que d'échouer, transactions sans piège, un moteur par base avec sa propre politique, écritures en lot et
 `ON DUPLICATE KEY` typés. Core uniquement (pas d'ORM : aucun intérêt pour des lignes plates, et pas de surcoût).
-Pilotes asynchrones (asyncmy/aiomysql) écartés : moins maintenus, aucun gain pour ~20 requêtes toutes les 5 min.
+Pilotes asynchrones (asyncmy/aiomysql) écartés : moins maintenus, aucun gain pour ~19 requêtes toutes les 5 min.
 
 Dimensionnement : DIAGNET = 1 moteur par (hôte, port, base), `pool_size=1, max_overflow=1`, `AUTOCOMMIT`, session `READ ONLY`,
 `max_execution_time`, `pool_pre_ping`, `pool_recycle=240 s` (les pare-feux coupent les connexions inactives entre deux cycles).
@@ -165,7 +198,7 @@ aucun ticket n'est créé ni mis à jour pour la base concernée (évalué à l'
 
 ### D9 — Temps réel
 
-Les évènements SSE sont des messages **sans nom** (`data: {...}`), seul format reçu par `EventSource.onmessage` (seul `hello` est nommé).
+Les évènements SSE sont des messages **sans nom** (`data: {...}`), seul format reçu par `EventSource.onmessage` ; la trame `hello` nommée émise côté serveur n'est pas consommée par le client (constat consigné dans `REVUE_COMPLETE_2026-12-17.md`).
 Le cycle (thread du planificateur) publie `data_version` dans la boucle asyncio ; chaque navigateur recharge après une **gigue de 0 à 3 s**
 (`ack` : < 0,3 s). `GET /api/dashboard_data` sert un JSON **sérialisé une fois par cycle** avec `ETag` (304 si rien n'a changé). Mesuré :
 50 spectateurs × 12 requêtes + 50 flux SSE → médiane ≈ 135 ms, p95 ≈ 220 ms, 0 erreur.
@@ -194,27 +227,33 @@ par le serveur (motifs d'alerte, audit).
 * **Watchdog** : e-mail interne si aucun cycle réussi depuis `WATCHDOG_MAX_AGE_MIN` ; alerte aussi si une source DIAGNET reste
   injoignable `source_unreachable_cycles` cycles (jamais de ticket Orange pour une panne de **supervision**).
 * Paramètres d'alerte : page `/supervision` (⚙️) ou `DATA_DIR/config.json` ; relus à chaque cycle ; `config.json` contient aussi les seuils par base (`overrides`). `alerts_enable_international` /
-  `alerts_enable_gi` pilotent la création de tickets, les autres interrupteurs ne règlent que l'affichage.
+  `alerts_enable_gi` sont documentés comme suspendant la création de tickets, les autres interrupteurs ne réglant que l'affichage.
+  **Écart connu** : l'implémentation suspend actuellement tout le cycle de la base, y compris la mise à jour et la fermeture des tickets déjà ouverts
+  (constat `ARCH-R4` dans `REVUE_COMPLETE_2026-12-17.md`).
 * Convention horaire : bases DIAGNET en UTC, tickets et affichage en heure de Douala (`core/config.py`, `ZoneInfo`).
 * Chart.js 4.5.1 est embarqué dans `static/` (mettre à jour ce fichier si nécessaire).
 * Capacité mesurée (démo, une machine) : 50 spectateurs + 50 flux SSE → médiane ≈ 135 ms, p95 ≈ 220 ms, 0 erreur ; JSON du tableau de bord 113 Ko brut / 19 Ko gzip.
 * **Note vers Orange** : `OrangeClient.add_note` suppose un corps `{"note":[{text, author, date}]}` en `PUT` + `X-HTTP-Method-Override: PATCH` — **format à confirmer avec l'API réelle**, l'adaptation se fait dans cette seule méthode.
 * **Mettre en service les détecteurs** : `/admin` → Détecteurs → *Importer* 30 jours → *Entraîner* (D4) → laisser tourner 2 à 4 semaines → lire le rapport du mode ombre ; D7 après ≥ 100 retours « réel / faux positif » donnés sur la page des tickets.
 * Un seul worker : sessions, accusés en cache, abonnés SSE, état de l'import d'historique sont en mémoire ; un redémarrage déconnecte tout le monde.
-* Interrupteurs « Sections et alertes actives » : Sortie Internationale, Traffic Utilisateur et Roaming masquent la section **et** suspendent la
-  création de tickets de leur catégorie ; TCP Metrics et TDD ne règlent que l'affichage. `zero_traffic_min_samples=2` (défaut) : un « zéro » isolé
-  attend une confirmation au cycle suivant.
+* Interrupteurs « Sections et alertes actives » : Sortie Internationale, Traffic Utilisateur et Roaming masquent la section **et** sont documentés
+  comme suspendant la création de tickets de leur catégorie (voir l'écart `ARCH-R4` ci-dessus) ; TCP Metrics et TDD ne règlent que l'affichage.
+  `zero_traffic_min_samples=2` (défaut) : un « zéro » isolé attend une confirmation au cycle suivant.
 
 ## Tests
 
 ```bash
 pip install -r requirements-dev.lock.txt
 pytest                                  # unitaires, sécurité, intégration, front statique (MariaDB requise ; sinon ignorés)
-ruff check . && bandit -q -r core routers main.py -ll      # seuls les B608 documentés (SQL à colonnes fixes) sont attendus
+ruff check . && bandit -q -r core routers main.py -ll --skip B608   # B608 : exceptions Ruff (pyproject.toml), SQL à colonnes fixes
 playwright install chromium
 cd tests/e2e && E2E_ALIGN=0 pytest .    # E2E navigateur sur la pile simulée (voir demo/README.md) ; ~4 min
 E2E_SLOW=1 pytest test_e2e_playwright.py -k real_cycle     # attend un vrai cycle (≤ 5 min) : data_version publié depuis le thread du cycle
 ```
+
+`pytest` n'exécute pas `tests/e2e/` (option `--ignore` de `pyproject.toml`) : la CI lance explicitement la suite E2E complète.
+Les tests D4/D7 sont ignorés si `scikit-learn` est absent ; la CI n'installe pas `requirements-ml.lock.txt` (constat `PERF-R2` dans la revue complète).
+Les mesures d'interface C1–C12 de `demo/ui_audit.py` sont une validation manuelle, hors CI.
 
 Les fichiers E2E partagent une pile et un état : ils s'exécutent dans l'ordre alphabétique (charge → pipeline → interface) ; les tickets
 `99xxxx` insérés par les tests d'interface sont supprimés à la fin du module. Chromium est testé ; Chrome stable, Firefox et Safari ne le sont pas.

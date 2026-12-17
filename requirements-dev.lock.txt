@@ -2,7 +2,7 @@
 #    uv pip compile requirements-dev.txt --python-version 3.12 --universal --output-file requirements-dev.lock.txt
 aiosmtpd==1.4.6
     # via -r requirements-dev.txt
-annotated-doc==0.0.6
+annotated-doc==0.0.7
     # via fastapi
 annotated-types==0.8.0
     # via pydantic
@@ -24,14 +24,14 @@ boolean-py==5.0
     # via license-expression
 cachecontrol==0.15.0
     # via pip-audit
-certifi==2026.10.23
+certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
     #   requests
 cffi==2.1.1 ; platform_python_implementation != 'PyPy'
     # via cryptography
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
     # via requests
 click==8.5.1
     # via uvicorn
@@ -41,13 +41,13 @@ colorama==0.4.6 ; sys_platform == 'win32'
     #   pytest
 cryptography==50.0.2
     # via -r requirements.txt
-cyclonedx-python-lib==11.12.0
+cyclonedx-python-lib==11.14.0
     # via pip-audit
 defusedxml==0.7.1
     # via py-serializable
 fastapi==0.163.2
     # via -r requirements.txt
-filelock==4.2.12
+filelock==4.6.1
     # via cachecontrol
 greenlet==3.5.6
     # via playwright
@@ -59,7 +59,7 @@ httpcore==1.0.9
     # via httpx
 httpx==0.28.1
     # via -r requirements-dev.txt
-idna==3.20
+idna==3.22
     # via
     #   anyio
     #   httpx
@@ -70,28 +70,28 @@ jinja2==3.1.6
     # via -r requirements.txt
 license-expression==30.4.4
     # via cyclonedx-python-lib
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
     # via rich
 markupsafe==3.0.4
     # via jinja2
 mdurl==0.1.2
     # via markdown-it-py
+meteorjson==3.13.0
+    # via -r requirements.txt
 msgpack==1.2.4
     # via cachecontrol
-opentelemetry-api==1.45.2
+opentelemetry-api==1.46.2
     # via fastapi
-orjson==3.13.0
-    # via -r requirements.txt
 packageurl-python==0.17.6
     # via cyclonedx-python-lib
-packaging==26.3
+packaging==26.4
     # via
     #   pip-audit
     #   pip-requirements-parser
     #   pytest
 pillow==13.0.0
     # via -r requirements-dev.txt
-pip==26.3
+pip==26.3.1
     # via pip-api
 pip-api==0.0.35
     # via pip-audit
@@ -99,7 +99,7 @@ pip-audit==2.10.1
     # via -r requirements-dev.txt
 pip-requirements-parser==32.0.1
     # via pip-audit
-platformdirs==4.14.7
+platformdirs==4.15.1
     # via pip-audit
 playwright==1.65.1
     # via -r requirements-dev.txt
@@ -121,13 +121,13 @@ pygments==2.21.0
     #   rich
 pymysql==1.2.4
     # via -r requirements.txt
-pyparsing==3.3.3
+pyparsing==3.3.4
     # via pip-requirements-parser
 pytest==9.2.0
     # via -r requirements-dev.txt
 python-dotenv==1.2.2
     # via -r requirements.txt
-pyyaml==6.0.3
+pyyaml==6.0.5
     # via bandit
 requests==2.34.2
     # via
@@ -173,7 +173,7 @@ tzdata==2026.6 ; sys_platform == 'win32'
     # via tzlocal
 tzlocal==5.4.5
     # via apscheduler
-urllib3==2.8.0
+urllib3==2.8.1
     # via requests
 uvicorn==0.54.0
     # via -r requirements.txt

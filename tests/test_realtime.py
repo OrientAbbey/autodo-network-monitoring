@@ -16,7 +16,6 @@ def client(clean_state):
     import main
     yield TestClient(main.app)
     with constants.DASHBOARD_CACHE_LOCK:
-        constants.DASHBOARD_CACHE.clear()
         constants.DASHBOARD_JSON = b""
 
 
@@ -107,9 +106,9 @@ def test_the_dashboard_is_serialised_once_per_cycle_not_once_per_request(client,
     assert all(set(c) <= {"alertes", "resume"} for c in calls if isinstance(c, dict))        # seules les alertes et leur résumé sont sérialisés par requête
 
 
-def test_set_dashboard_increments_the_version_and_keeps_the_dict_cache():
+def test_set_dashboard_increments_the_version_and_serialises_the_payload():
     before = constants.DASHBOARD_VERSION
-    assert publish_cycle() == before + 1 and constants.DASHBOARD_CACHE["recap"]
+    assert publish_cycle() == before + 1
     assert json.loads(constants.DASHBOARD_JSON + b"}")["recap"] == {"kribi": {"v": 1}}
 
 

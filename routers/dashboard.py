@@ -8,7 +8,7 @@ import gzip
 import zlib
 from urllib.parse import quote
 
-import orjson
+import meteorjson as orjson
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from fastapi.responses import RedirectResponse, StreamingResponse

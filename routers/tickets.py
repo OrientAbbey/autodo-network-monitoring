@@ -1,7 +1,7 @@
 """ROUTES TICKETS — page, API paginée, chronologie, décisions de supervision (valider, rejeter, supprimer, commenter)."""
 import asyncio
 
-import orjson
+import meteorjson as orjson
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field

@@ -24,7 +24,7 @@ Tout est **local et simulé** : aucune donnée réelle, aucun appel vers Orange,
 ## Démo interactive (MySQL/MariaDB local déjà démarré)
 
 ```bash
-pip install fastapi uvicorn aiosmtpd mysql-connector-python    # + dépendances du projet
+pip install -r requirements.lock.txt aiosmtpd                  # PyMySQL + SQLAlchemy ; requirements-dev.lock.txt pour les tests
 export DEMO_DB_ADMIN_USER=root DEMO_DB_ADMIN_PASS=...           # compte admin pour créer les bases simulées
 cd demo
 python seed_demo_data.py scenario zero douala_camtel            # (optionnel) anomalies initiales

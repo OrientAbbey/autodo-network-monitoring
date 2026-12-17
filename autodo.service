@@ -1,4 +1,4 @@
-# /etc/systemd/system/autodo.service — installation : voir README
+# /etc/systemd/system/autodo.service — installation : README.md, section « Déploiement / systemd »
 [Unit]
 Description=AUTODO Network Monitoring
 After=network-online.target mariadb.service

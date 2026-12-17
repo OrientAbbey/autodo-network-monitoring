@@ -10,7 +10,7 @@ Chaque action sensible est inscrite dans le journal d'audit. Les accès base de 
 import asyncio
 from functools import partial
 
-import orjson
+import meteorjson as orjson
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError
 

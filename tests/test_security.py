@@ -78,6 +78,5 @@ def test_large_json_is_gzipped_but_the_sse_stream_is_not(client, monkeypatch):
         assert r.status_code == 200 and r.headers.get("content-encoding") == "gzip"
     finally:
         with constants.DASHBOARD_CACHE_LOCK:
-            constants.DASHBOARD_CACHE.clear()
             constants.DASHBOARD_JSON = b""
     assert client.get("/static/js/state.js").headers.get("cache-control") == "no-cache"

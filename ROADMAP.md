@@ -28,7 +28,7 @@ estimations) ; c'est ce tableau qui fait foi pour l'état du code.
 | T6 préférences par spectateur | 🟡 | langue, thème, palette, son, voix, notifications + lien partageable ; **sections repliées non mémorisées** |
 | U1 · U3 · U6 · U10 | ✅ | cartes mobiles (pas de navigation basse) ; mini-courbes ; chronologie ; FR/EN (hors aide longue et textes serveur) |
 | U5 prise en charge | 🟡 | commentaires datés et accusé partagé ; **pas** de « je m'en occupe » |
-| U7 accessibilité | 🟡 | `aria-live`, focus de la pop-up, clavier sur les sections, palette daltonisme ; **contrastes AA non mesurés**, navigation clavier des tableaux non faite |
+| U7 accessibilité | 🟡 | `aria-live`, focus de la pop-up, clavier sur les sections, palette daltonisme ; **contrastes AA mesurés : 0 échec sur 9 vues** (`demo/ui_audit.py`, `tests/test_frontend_static.py`) ; reste la navigation clavier des tableaux |
 | U2 feux tricolores · U4 centre d'alertes · U8 raccourcis · U9 export CSV/PDF des tickets | ⬜ | seul l'export CSV de l'audit existe |
 | S1, S3, S5, S6 | ✅ | son désactivé par défaut ; accusé partagé ; voix ; bandeau d'autoplay, notifications système, titre clignotant |
 | S2 sons distincts · S4 escalade · S7 équivalents non sonores | ⬜ | (le clignotement du titre est un début de S7) |
