@@ -5,10 +5,10 @@
 .env.local
 .env.*.local
 
-# Bearer token cache written at runtime by core/ticket_manager.py
+# Bearer token cache written at runtime by core/orange.py
 core/orange_token.json
 
-# Notification state written at runtime by core/email_config.py
+# Notification state written at runtime by core/notify.py
 core/email_notifications.json
 
 # Internal network topology / database inventory
@@ -51,6 +51,5 @@ Thumbs.db
 data/
 config.json
 email_recipients.txt
-core/email_notifications.json
 demo/scenario.json
 demo/db_config.json

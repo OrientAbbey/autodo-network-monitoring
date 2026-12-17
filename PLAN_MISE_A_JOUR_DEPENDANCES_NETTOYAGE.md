@@ -1,8 +1,11 @@
 # Plan — mise à jour des dépendances et nettoyage du projet
 
-**État général :** changements vérifiés localement ; commit à finaliser, E2E complète en attente de la CI  
-**Branche de travail :** `chore/update-deps-cleanup` (créée depuis `main`, commit `b0223ae`)  
-**Environnement :** `.venv` existant confirmé avec Python **3.12.10** (`.venv\Scripts\python.exe`)  
+**État général :** terminé et fusionné dans `main` (commit `e4deb5e`, PR #5, fusion `fe9040a`)
+
+**Branche de travail :** `chore/update-deps-cleanup` (créée depuis `main`, commit `b0223ae` ; branche supprimée après fusion)
+
+**Environnement :** `.venv` existant confirmé avec Python **3.12.10** (`.venv\Scripts\python.exe`)
+
 **Date de l’inventaire des versions :** 2026-11-18
 
 ## Objectif et périmètre
@@ -48,7 +51,7 @@ Aucun fichier suivi n’est supprimé sur la seule base de son nom ou d’une ap
 | PyMySQL | 1.2.3 | 1.2.4 | correctifs |
 | cryptography | 50.0.0 | 50.0.2 | correctifs sécurité |
 | requests | 2.33.1 | 2.34.2 | correctifs |
-| orjson | 3.12.0 | 3.13.0 | correctifs |
+| orjson | 3.12.0 | 3.13.0 | correctifs — **remplacé depuis par `meteorjson`** (CVE 2026 non corrigées, voir `REVUE_COMPLETE_2026-12-17.md`) |
 | python-dotenv | 1.2.2 | 1.2.2 | déjà à jour |
 | APScheduler | 3.11.3 | 3.11.3 | majeure 4.x exclue |
 | pydantic | 2.13.5 | 2.13.5 | déjà à jour |
@@ -69,9 +72,9 @@ Aucun fichier suivi n’est supprimé sur la seule base de son nom ou d’une ap
 | 2 | Vérifier l’environnement virtuel Python 3.12. | `.venv` avec Python 3.12.10, aucune installation globale. | Terminé |
 | 3 | Examiner les dépendances, usages, compatibilités et avis de sécurité. | Versions candidates et contraintes justifiées. | Terminé |
 | 4 | Mettre à jour les bornes et régénérer les verrous avec `uv`. | Trois verrous exacts cohérents pour Python 3.12. | Terminé |
-| 5 | Installer les verrous et exécuter les contrôles. | Tests, Ruff, Bandit, audit et E2E conformes. | Contrôles locaux terminés ; E2E CI en attente |
+| 5 | Installer les verrous et exécuter les contrôles. | Tests, Ruff, Bandit, audit et E2E conformes. | Terminé — E2E verte en CI |
 | 6 | Nettoyer les caches et artefacts générés. | Nettoyage réversible, sans perte de travail utilisateur. | Terminé |
-| 7 | Relire le diff final et mettre à jour ce plan. | Résumé des changements, résultats et limites. | En cours |
+| 7 | Relire le diff final et mettre à jour ce plan. | Résumé des changements, résultats et limites. | Terminé — plan finalisé après fusion |
 
 ## Vérifications
 
@@ -88,7 +91,7 @@ Aucun fichier suivi n’est supprimé sur la seule base de son nom ou d’une ap
 - [x] `pytest` après la dernière mise à jour du verrou dev : **137 réussis, 169 ignorés, 1 avertissement** (55 s ; MariaDB et E2E indisponibles localement, ML reste optionnel).
 - [x] `pip-audit` des trois verrous : **aucune vulnérabilité connue**.
 - [x] Smoke test de l’application avec lifespan complet : santé 200, page 200, connexion 200, données du tableau de bord 200.
-- [ ] E2E complète : le workflow CI conserve son exécution sans filtre ; résultat final attendu d’un runner avec MariaDB et Chromium.
+- [x] E2E complète : exécutée sans filtre dans les runs CI 44271273418 et 44271578140 (étape « E2E (pile simulée) » au vert, 7 min 18 s et 4 min 29 s).
 - [x] Nettoyage final des caches (6 dossiers `__pycache__`, `.ruff_cache` ; puis 5 dossiers régénérés par les tests).
 - [x] Relecture du diff final et mise à jour du plan.
 - [x] Commit sur `chore/update-deps-cleanup` (`75795f6`). `REVUE_CODE.md` reste non suivi et préservé.
@@ -123,3 +126,5 @@ Aucun fichier suivi n’est supprimé sur la seule base de son nom ou d’une ap
 - **2026-11-18 :** nettoyage des 6 dossiers `__pycache__` et de `.ruff_cache` ; fichiers locaux, données, journaux et revues conservés.
 - **2026-11-18 :** suppression des doublons `__pycache__/` et `.pytest_cache/` dans `.gitignore` (déjà couverts dans la section Python).
 - **2026-11-18 :** relecture du diff et second nettoyage des caches régénérés par les tests ; verrous relus et cohérents entre eux.
+- **2026-11-18 :** fusion dans `main` via la PR #5 (`fe9040a`) ; les deux runs CI sont au vert, E2E complète incluse ; protection de `main` activée.
+- **2026-12-17 :** plan remis à jour après la revue complète (état final, E2E CI confirmée) ; `orjson 3.13.0` est depuis remplacé par `meteorjson 3.13.0` suite aux CVE publiées le 10/12/2026 (détails dans `REVUE_COMPLETE_2026-12-17.md`).

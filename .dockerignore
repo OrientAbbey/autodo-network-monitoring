@@ -1,0 +1,37 @@
+# Secrets et configuration locale — ne jamais mettre dans l'image
+.env
+.env.local
+.env.*.local
+db_config.json
+config.json
+email_recipients.txt
+core/orange_token.json
+core/email_notifications.json
+demo/db_config.json
+demo/scenario.json
+
+# Données et journaux d'exécution (DATA_DIR=/data dans l'image)
+data/
+*.log
+logs/
+
+# Environnements Python et caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+
+# Dépôt, éditeurs et documents de travail
+.git/
+.vscode/
+.idea/
+*.swp
+REVUE_*.md
+PLAN_*.md
+CHANTIER_UI*.md
+ROADMAP.md
+demo/screenshots/

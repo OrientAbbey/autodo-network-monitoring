@@ -20,6 +20,10 @@ from fastapi.templating import Jinja2Templates
 from core import accounts, analytics, auth, constants, db, governance, monitoring, notify
 from core.config import settings
 from core.logger import get_logger
+from routers.account import account_router
+from routers.admin import admin_router
+from routers.dashboard import dashboard_router
+from routers.tickets import tickets_router
 
 logger = get_logger(__name__)
 BASE = Path(__file__).parent
@@ -97,13 +101,7 @@ async def security_headers(request: Request, call_next):
 
 
 app.state.templates = Jinja2Templates(directory=str(BASE / "templates"))      # échoue vite si le dossier manque
-templates = app.state.templates
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
-
-from routers.account import account_router      # noqa: E402
-from routers.admin import admin_router          # noqa: E402
-from routers.dashboard import dashboard_router  # noqa: E402
-from routers.tickets import tickets_router      # noqa: E402
 
 app.include_router(account_router, prefix="", tags=["compte"])
 app.include_router(admin_router, prefix="", tags=["supervision-admin"])
