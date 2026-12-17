@@ -182,6 +182,40 @@ def test_rejecting_through_the_api_silences_the_database_and_blocks_the_next_cyc
     assert supervisor.post(f"/tickets/api/{ticket_id}/reject", json={}).status_code == 409
 
 
+def test_alert_switch_blocks_creation_but_keeps_following_open_tickets(clean_state, monkeypatch):
+    run_cycle(monkeypatch, crash_snapshot())
+    ticket_id = tickets.load_open()[0]["id"]
+    monkeypatch.setattr(monitoring, "alerts_enabled", lambda db_key, cfg: False)
+    stats = run_cycle(monkeypatch, crash_snapshot())                                       # l'anomalie persiste : aucune création
+    assert stats["tickets_crees"] == 0 and [t["id"] for t in tickets.load_open()] == [ticket_id]
+
+
+def test_create_allowed_false_skips_creations_but_keeps_updates(clean_state):
+    cfg = ConfigParams().model_dump()
+    values = [{"timestamp": NOW, "value": 10.0}, {"timestamp": NOW, "value": 5.0}]
+    ctx = tickets.DbContext("kribi", NOW, values, [], rules.Verdict(True, "Chute", 50, 2), rules.Verdict(False), None, cfg)
+    cs = tickets.ChangeSet()
+    tickets.apply_actions(ctx, rules.plan_actions(True, False, False, False), {"traffic": None}, cs, lambda: 1, create_allowed=False)
+    assert cs.inserts == []
+    tickets.persist(tickets.ChangeSet(inserts=[mk(7)]))
+    opened = tickets.get_ticket(7)
+    cs = tickets.ChangeSet()
+    tickets.apply_actions(ctx, rules.plan_actions(True, False, True, False), {"traffic": opened}, cs, lambda: 1, create_allowed=False)
+    assert cs.inserts == [] and 7 in cs.updates                                       # mise à jour conservée
+
+
+def test_db_down_switch_blocks_creation_but_still_refreshes(clean_state):
+    cfg = ConfigParams().model_dump()
+    cs = tickets.ChangeSet()
+    tickets.apply_db_down("kribi", "down", 30.0, NOW, NOW, cfg, None, cs, False, lambda: 1, create_allowed=False)
+    assert cs.inserts == [] and cs.updates == {}
+    tickets.persist(tickets.ChangeSet(inserts=[mk(9, type="db_down")]))
+    opened = tickets.get_ticket(9)
+    cs = tickets.ChangeSet()
+    tickets.apply_db_down("kribi", "down", 45.0, NOW, NOW, cfg, opened, cs, False, lambda: 1, create_allowed=False)
+    assert cs.inserts == [] and 9 in cs.updates                                       # rafraîchissement conservé
+
+
 def test_silence_duration_follows_the_setting_and_zero_disables_it(supervisor):
     governance.save_global_config("alice", "1.1.1.1", {"rejection_silence_minutes": 0})
     tickets.persist(tickets.ChangeSet(inserts=[mk(1)]))

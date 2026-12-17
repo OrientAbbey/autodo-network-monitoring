@@ -54,6 +54,10 @@ python main.py                                 # crée/migre le schéma, crée l
 
 * **Un seul worker** : sessions, cache du tableau de bord, ordonnanceur et abonnés SSE sont en mémoire (ne pas lancer
   `--workers N`). Déploiement : `Dockerfile` (utilisateur non-root, volume `/data`) ou `autodo.service` (systemd durci) — voir « Déploiement » ci-dessous.
+* **Démarrage refusé (fail-closed)** si `db_config.json` est absent ou illisible (aucune base ne serait supervisée) ou si aucun compte
+  n'existe après la création de l'administrateur initial (`ADMIN_USERNAME` / `ADMIN_PASSWORD`). Le service ne démarre plus « vert » sans source.
+* **Journaux** : ils peuvent contenir des secrets d'API d'anciennes versions. `python redact_log_secrets.py --source app_unified.log`
+  écrit une copie assainie (`app_unified.log.redacted`) **sans modifier l'original** ; faire ensuite pivoter les identifiants concernés.
 * Derrière un reverse proxy TLS : `APP_HOST=127.0.0.1`, `COOKIE_SECURE=true`, `TRUSTED_PROXIES=<ip du proxy>`.
   Désactiver la mise en tampon pour `/events` (le serveur envoie déjà `X-Accel-Buffering: no`).
 * **Migration depuis l'ancienne version** : `config.json` (racine) est copié automatiquement dans `DATA_DIR` au premier
@@ -227,23 +231,23 @@ par le serveur (motifs d'alerte, audit).
 * **Watchdog** : e-mail interne si aucun cycle réussi depuis `WATCHDOG_MAX_AGE_MIN` ; alerte aussi si une source DIAGNET reste
   injoignable `source_unreachable_cycles` cycles (jamais de ticket Orange pour une panne de **supervision**).
 * Paramètres d'alerte : page `/supervision` (⚙️) ou `DATA_DIR/config.json` ; relus à chaque cycle ; `config.json` contient aussi les seuils par base (`overrides`). `alerts_enable_international` /
-  `alerts_enable_gi` sont documentés comme suspendant la création de tickets, les autres interrupteurs ne réglant que l'affichage.
-  **Écart connu** : l'implémentation suspend actuellement tout le cycle de la base, y compris la mise à jour et la fermeture des tickets déjà ouverts
-  (constat `ARCH-R4` dans `REVUE_COMPLETE_2026-12-17.md`).
+  `alerts_enable_gi` suspendent la **création** de tickets de leur catégorie : les tickets déjà ouverts restent mis à jour et fermés normalement ; les autres interrupteurs ne règlent que l'affichage.
 * Convention horaire : bases DIAGNET en UTC, tickets et affichage en heure de Douala (`core/config.py`, `ZoneInfo`).
 * Chart.js 4.5.1 est embarqué dans `static/` (mettre à jour ce fichier si nécessaire).
 * Capacité mesurée (démo, une machine) : 50 spectateurs + 50 flux SSE → médiane ≈ 135 ms, p95 ≈ 220 ms, 0 erreur ; JSON du tableau de bord 113 Ko brut / 19 Ko gzip.
 * **Note vers Orange** : `OrangeClient.add_note` suppose un corps `{"note":[{text, author, date}]}` en `PUT` + `X-HTTP-Method-Override: PATCH` — **format à confirmer avec l'API réelle**, l'adaptation se fait dans cette seule méthode.
 * **Mettre en service les détecteurs** : `/admin` → Détecteurs → *Importer* 30 jours → *Entraîner* (D4) → laisser tourner 2 à 4 semaines → lire le rapport du mode ombre ; D7 après ≥ 100 retours « réel / faux positif » donnés sur la page des tickets.
 * Un seul worker : sessions, accusés en cache, abonnés SSE, état de l'import d'historique sont en mémoire ; un redémarrage déconnecte tout le monde.
-* Interrupteurs « Sections et alertes actives » : Sortie Internationale, Traffic Utilisateur et Roaming masquent la section **et** sont documentés
-  comme suspendant la création de tickets de leur catégorie (voir l'écart `ARCH-R4` ci-dessus) ; TCP Metrics et TDD ne règlent que l'affichage.
+* Interrupteurs « Sections et alertes actives » : Sortie Internationale, Traffic Utilisateur et Roaming masquent la section **et** suspendent la
+  création de tickets de leur catégorie (les tickets ouverts continuent d'être suivis et fermés) ; TCP Metrics et TDD ne règlent que l'affichage.
   `zero_traffic_min_samples=2` (défaut) : un « zéro » isolé attend une confirmation au cycle suivant.
 
 ## Tests
 
 ```bash
 pip install -r requirements-dev.lock.txt
+pip install -r requirements-ml.lock.txt  # exécute les tests D4/D7 (sinon ignorés)
+npm install -g eslint@9 globals          # exécute le garde-fou « noms non définis » du front (sinon ignoré)
 pytest                                  # unitaires, sécurité, intégration, front statique (MariaDB requise ; sinon ignorés)
 ruff check . && bandit -q -r core routers main.py -ll --skip B608   # B608 : exceptions Ruff (pyproject.toml), SQL à colonnes fixes
 playwright install chromium
@@ -252,8 +256,8 @@ E2E_SLOW=1 pytest test_e2e_playwright.py -k real_cycle     # attend un vrai cycl
 ```
 
 `pytest` n'exécute pas `tests/e2e/` (option `--ignore` de `pyproject.toml`) : la CI lance explicitement la suite E2E complète.
-Les tests D4/D7 sont ignorés si `scikit-learn` est absent ; la CI n'installe pas `requirements-ml.lock.txt` (constat `PERF-R2` dans la revue complète).
-Les mesures d'interface C1–C12 de `demo/ui_audit.py` sont une validation manuelle, hors CI.
+La CI installe aussi `requirements-ml.lock.txt` et eslint, puis construit l'image Docker et vérifie qu'aucun secret ou donnée locale
+n'y est présent (`.dockerignore`). Les mesures d'interface C1–C12 de `demo/ui_audit.py` restent une validation manuelle, hors CI.
 
 Les fichiers E2E partagent une pile et un état : ils s'exécutent dans l'ordre alphabétique (charge → pipeline → interface) ; les tickets
 `99xxxx` insérés par les tests d'interface sont supprimés à la fin du module. Chromium est testé ; Chrome stable, Firefox et Safari ne le sont pas.

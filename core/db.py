@@ -166,6 +166,22 @@ def ping_local() -> bool:
         return False
 
 
+def purge_sql(table: str, column: str, batch: int, sqlite: bool) -> str:
+    """Requête de purge par lots pour ``table``/``column`` : SQLite n'accepte pas ``DELETE … LIMIT``, on borne par rowid."""
+    if sqlite:
+        return f"DELETE FROM {table} WHERE rowid IN (SELECT rowid FROM {table} WHERE {column} < :v LIMIT {int(batch)})"
+    return f"DELETE FROM {table} WHERE {column} < :v LIMIT {int(batch)}"
+
+
+def delete_older_than(table: str, column: str, cutoff: str, batch: int) -> int:
+    """Supprime au plus ``batch`` lignes plus anciennes que ``cutoff`` ; retourne le nombre supprimé.
+
+    ``table`` et ``column`` sont des constantes internes (jamais une entrée utilisateur) ; la valeur est liée.
+    """
+    with local_tx() as conn:
+        return conn.execute(text(purge_sql(table, column, batch, is_sqlite())), {"v": cutoff}).rowcount
+
+
 # ----------------------------------------------------------------------------
 # Migrations (sans Alembic) — chaque étape est idempotente
 # ----------------------------------------------------------------------------

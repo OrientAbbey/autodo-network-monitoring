@@ -13,7 +13,7 @@ from __future__ import annotations
 import html
 import smtplib
 import ssl
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from pathlib import Path
@@ -188,15 +188,21 @@ def _notify_job(new_tickets: list[dict], open_tickets: list[dict]) -> None:
         logger.exception("Erreur lors de l'envoi des notifications")
 
 
-def notify_internal(subject: str, message: str) -> None:
-    """Alerte d'exploitation (auto-supervision, abandon Orange…) — texte simple, mêmes destinataires."""
-    def job():
+def notify_internal(subject: str, message: str) -> Future:
+    """Alerte d'exploitation (auto-supervision, abandon Orange…) — texte simple, mêmes destinataires.
+
+    Retourne le Future de l'envoi : sa valeur est True si tous les e-mails sont partis (ou s'il n'y avait
+    aucun destinataire), False en cas d'échec total ou partiel. L'appelant peut ainsi décider de réessayer.
+    """
+    def job() -> bool:
         try:
             body = f"<html><body><p>{e(message).replace(chr(10), '<br>')}</p></body></html>"
-            _send_batch([(r["email"], f"[AUTODO] {subject}", body) for r in load_recipients()])
+            _, failed = _send_batch([(r["email"], f"[AUTODO] {subject}", body) for r in load_recipients()])
+            return not failed
         except Exception:
             logger.exception("Alerte interne non envoyée")
-    _pool.submit(job)
+            return False
+    return _pool.submit(job)
 
 
 def shutdown() -> None:

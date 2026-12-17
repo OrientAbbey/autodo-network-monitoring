@@ -20,8 +20,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import bindparam, text
 
 from . import collector, constants
-from .config import fmt, settings
-from .db import fetch_all, local_conn, local_tx
+from .config import fmt, parse, settings
+from .db import delete_older_than, fetch_all, local_conn, local_tx
 from .logger import get_logger
 
 logger = get_logger(__name__)
@@ -35,6 +35,11 @@ BACKFILL_CHUNK_DAYS = 5          # taille d'une lecture DIAGNET : 5 jours = 1 44
 def utc_now() -> datetime:
     """Maintenant, en UTC naïf (convention des bases DIAGNET et de ``metrics_5min``)."""
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+def instant(value: datetime | str) -> datetime:
+    """Instant UTC naïf quel que soit le backend : MySQL renvoie un datetime, SQLite du texte (colonne TEXT)."""
+    return parse(value)
 
 
 # ============================================================================
@@ -169,7 +174,7 @@ def load_series(db_key: str, start: datetime, end: datetime) -> list[dict]:
     with local_conn() as conn:
         rows = fetch_all(conn, "SELECT * FROM metrics_5min WHERE db_key = :k AND ts BETWEEN :a AND :b ORDER BY ts",
                          k=db_key, a=fmt(start), b=fmt(end))
-    return rows
+    return [{**row, "ts": instant(row["ts"])} for row in rows]      # frontière : `ts` est toujours un datetime en sortie
 
 
 def values_at(db_key: str, timestamps: list[datetime]) -> dict[datetime, dict]:
@@ -179,7 +184,7 @@ def values_at(db_key: str, timestamps: list[datetime]) -> dict[datetime, dict]:
     statement = text("SELECT * FROM metrics_5min WHERE db_key = :k AND ts IN :ts").bindparams(bindparam("ts", expanding=True))
     with local_conn() as conn:
         rows = conn.execute(statement, {"k": db_key, "ts": [fmt(t) for t in timestamps]}).mappings().all()
-    return {row["ts"]: dict(row) for row in rows}
+    return {instant(row["ts"]): {**row, "ts": instant(row["ts"])} for row in rows}
 
 
 def traffic_by_slot(rows: list[dict]) -> dict[datetime, float]:
@@ -196,6 +201,7 @@ def traffic_grid(db_key: str, days: int) -> tuple[datetime, list[float | None]] 
         latest = conn.execute(text("SELECT MAX(ts) FROM metrics_5min WHERE db_key = :k"), {"k": db_key}).scalar()
     if latest is None:
         return None
+    latest = instant(latest)
     count = days * POINTS_PER_DAY
     start = latest - timedelta(minutes=STEP_MINUTES * (count - 1))
     by_slot = traffic_by_slot(load_series(db_key, start, latest))
@@ -230,8 +236,7 @@ def purge(retention_days: int | None = None, batch: int = 20_000) -> int:
     limit = fmt(utc_now() - timedelta(days=retention_days or settings.history_retention_days))
     total = 0
     while True:
-        with local_tx() as conn:
-            deleted = conn.execute(text(f"DELETE FROM metrics_5min WHERE ts < :limit LIMIT {int(batch)}"), {"limit": limit}).rowcount
+        deleted = delete_older_than("metrics_5min", "ts", limit, batch)      # par lots, compatible MySQL et SQLite
         total += deleted
         if deleted < batch:
             break
@@ -267,7 +272,7 @@ def _build_sparklines(now: datetime) -> dict:
                                  "ORDER BY db_key, ts"), {"s": fmt(since)}).all()
     per_base: dict[str, list[tuple]] = {}
     for db_key, timestamp, value in rows:
-        per_base.setdefault(db_key, []).append((timestamp, value))
+        per_base.setdefault(db_key, []).append((instant(timestamp), value))
     last_bucket = int(now.replace(tzinfo=UTC).timestamp() // (SPARK_BUCKET_MINUTES * 60))
     buckets = range(last_bucket - SPARK_POINTS + 1, last_bucket + 1)
     bases = {}

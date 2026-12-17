@@ -15,7 +15,7 @@ from sqlalchemy import text
 
 from .auth import get_real_ip
 from .config import fmt, now_local, parse, period_to_cutoff, settings
-from .db import fetch_all, local_conn, local_tx
+from .db import delete_older_than, fetch_all, local_conn, local_tx
 from .logger import get_logger
 
 logger = get_logger(__name__)
@@ -149,13 +149,7 @@ def purge(retention_days: int | None = None, batch: int = 5000) -> dict:
     limit_day = (now_local().replace(tzinfo=None) - timedelta(days=days)).strftime("%Y-%m-%d")
     total = 0
     while True:
-        with local_tx() as conn:
-            if settings.db_backend == "sqlite":     # SQLite n'accepte pas DELETE ... LIMIT : borne par rowid
-                sql = (f"DELETE FROM daily_users WHERE rowid IN "
-                       f"(SELECT rowid FROM daily_users WHERE `date` < :v LIMIT {batch})")
-            else:
-                sql = f"DELETE FROM daily_users WHERE `date` < :v LIMIT {batch}"
-            n = conn.execute(text(sql), {"v": limit_day}).rowcount
+        n = delete_older_than("daily_users", "`date`", limit_day, batch)      # par lots, compatible MySQL et SQLite
         total += n
         if n < batch:
             break

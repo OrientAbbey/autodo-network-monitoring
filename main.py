@@ -4,6 +4,7 @@ Un seul processus, un seul worker (jetons, cache du tableau de bord et ordonnanc
 """
 import asyncio
 import os
+import threading
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
@@ -29,15 +30,42 @@ logger = get_logger(__name__)
 BASE = Path(__file__).parent
 
 
+def shutdown_scheduler(scheduler, timeout: float = 10.0) -> None:
+    """Arrêt borné de l'ordonnanceur : laisse le cycle en cours se terminer au mieux, sans dépasser ``timeout``.
+
+    APScheduler n'expose pas de délai sur ``shutdown(wait=True)`` ; on l'exécute donc dans un thread jetable.
+    ``timeout`` reste sous la grâce d'arrêt d'uvicorn (15 s, ``timeout_graceful_shutdown``) et sous ``TimeoutStopSec`` du service.
+    """
+    done = threading.Event()
+
+    def stop() -> None:
+        try:
+            scheduler.shutdown(wait=True)
+        finally:
+            done.set()
+
+    threading.Thread(target=stop, daemon=True, name="scheduler-stop").start()
+    if not done.wait(timeout):
+        logger.warning("Ordonnanceur toujours actif après %.0f s : arrêt poursuivi (le cycle en cours sera interrompu)", timeout)
+
+
+def validate_startup_state() -> None:
+    """Vérifie que la supervision a des sources et qu'un compte peut se connecter. À appeler après ``ensure_schema``."""
+    if not constants.reload_database_configurations(force=True) or not constants.DB_CONFIGS:
+        raise RuntimeError("Configuration DIAGNET absente ou illisible : aucune base ne serait supervisée — arrêt")
+    accounts.ensure_initial_admin()                 # crée l'admin initial si aucun compte (changement imposé)
+    if not accounts.list_users():
+        raise RuntimeError("Aucun compte administrateur : définir ADMIN_USERNAME / ADMIN_PASSWORD — arrêt")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Cycle de vie de l'application : prépare la base et les comptes, lie la boucle SSE, démarre l'ordonnanceur, puis, à l'arrêt, laisse finir le cycle en cours, arrête les notifications et ferme les connexions."""
     logger.info("=== Démarrage d'AUTODO ===")
     anyio.to_thread.current_default_thread_limiter().total_tokens = 20     # borne le pool de threads de l'API
-    constants.reload_database_configurations()
     if not db.ensure_schema():
         raise RuntimeError("Base locale inaccessible ou migrations en échec — arrêt")
-    accounts.ensure_initial_admin()                 # crée l'admin initial si aucun compte (changement de mot de passe imposé)
+    validate_startup_state()
     governance.ensure_initial_version()             # point de retour : la configuration au premier démarrage
     app.state.sse_subscribers = set()
     app.state.sse_subscribers_lock = asyncio.Lock()
@@ -57,10 +85,12 @@ async def lifespan(app: FastAPI):
         tick.cancel()
         with suppress(asyncio.CancelledError):
             await tick
-        scheduler.shutdown(wait=True)                       # laisse le cycle en cours se terminer proprement
-        analytics.flush_visits()
-        notify.shutdown()
-        db.dispose_all()
+        try:
+            shutdown_scheduler(scheduler)                   # borné : ne bloque pas l'arrêt du service
+        finally:
+            analytics.flush_visits()
+            notify.shutdown()
+            db.dispose_all()
 
 
 app = FastAPI(title="AUTODO Unified Network Monitoring System", version="3.0.0", lifespan=lifespan)

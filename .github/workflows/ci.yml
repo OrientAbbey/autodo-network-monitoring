@@ -22,7 +22,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - name: Installer les dépendances verrouillées
-        run: pip install -r requirements-dev.lock.txt
+        run: |
+          pip install -r requirements-dev.lock.txt
+          pip install -r requirements-ml.lock.txt          # D4/D7 : sans scikit-learn, 8 tests seraient ignorés
+          python -c "import sklearn"                       # garde-fou : la CI doit vraiment exercer le chemin ML
+      - name: Installer eslint (garde-fou front)
+        run: npm install -g eslint@9 globals
       - name: Qualité, sécurité et dépendances
         run: |
           ruff check .
@@ -32,6 +37,10 @@ jobs:
           pip-audit -r requirements-ml.lock.txt
       - name: Tests unitaires et intégration MariaDB
         run: pytest
+      - name: Construire l'image Docker sans secrets
+        run: |
+          docker build -t autodo:ci .
+          docker run --rm autodo:ci sh -c 'for f in .env db_config.json data .git .venv app_unified.log; do if [ -e "$f" ]; then echo "PRÉSENT dans l'"'"'image : $f"; exit 1; fi; done'
       - name: Installer Chromium pour Playwright
         run: playwright install --with-deps chromium
       - name: "E2E (pile simulée : faux Orange + puits SMTP)"

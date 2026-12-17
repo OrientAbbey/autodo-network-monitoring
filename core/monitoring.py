@@ -195,8 +195,7 @@ def _process_monitoring(snapshots_by_base: dict, alert_ts: list, now_str: str, c
             if state.source_failures.pop(db_key, 0) and db_key in state.unreachable_notified:
                 state.unreachable_notified.discard(db_key)
                 logger.info("Source %s de nouveau joignable", db_key)
-            if not alerts_enabled(db_key, cfg):
-                continue
+            alerts_on = alerts_enabled(db_key, cfg)      # n'interdit que la CRÉATION de tickets (les tickets ouverts vivent)
             if governance.is_silenced(db_key, silenced):
                 silenced_bases += 1                      # aucune création ni mise à jour de ticket pendant la maintenance
                 continue
@@ -212,14 +211,16 @@ def _process_monitoring(snapshots_by_base: dict, alert_ts: list, now_str: str, c
                 mode7d=snap.mode7d, cfg=db_cfg, orange_enabled=orange_enabled)
             open_traffic_ticket, open_loss_ticket = open_ticket_by_base_and_type.get((db_key, "traffic")), open_ticket_by_base_and_type.get((db_key, "pertes"))
             actions = rules.plan_actions(db_context.traffic.alert, db_context.pertes.alert, open_traffic_ticket is not None, open_loss_ticket is not None)
-            tickets.apply_actions(db_context, actions, {"traffic": open_traffic_ticket, "pertes": open_loss_ticket}, changes, id_factory)
+            tickets.apply_actions(db_context, actions, {"traffic": open_traffic_ticket, "pertes": open_loss_ticket}, changes, id_factory,
+                                  create_allowed=alerts_on)
 
             last_local = utc_naive_to_local_naive(snap.last_update) if snap.last_update else None
             fresh, minutes = rules.db_freshness(last_local, checkpoint, db_cfg)
             if fresh == "unknown":
                 logger.warning("[%s] Aucune donnée dans la base — fraîcheur inconnue (pas de ticket)", db_key)
             tickets.apply_db_down(db_key, fresh, minutes, fmt(last_local) if last_local else None, now_str, db_cfg,
-                                  open_ticket_by_base_and_type.get((db_key, "db_down")), changes, orange_enabled, id_factory)
+                                  open_ticket_by_base_and_type.get((db_key, "db_down")), changes, orange_enabled, id_factory,
+                                  create_allowed=alerts_on)
         except Exception:
             logger.exception("Échec du traitement de %s (cycle poursuivi pour les autres bases)", db_key)
 
@@ -263,15 +264,23 @@ def job_orange_reconcile() -> None:
     orange.reconcile(get_orange())
 
 
+def _watchdog_delivery_done(future) -> None:
+    """Échec d'envoi de l'alerte : on réautorise une nouvelle tentative au prochain passage."""
+    if not future.result():
+        state.watchdog_notified = False
+        logger.warning("WATCHDOG : alerte non délivrée, nouvel essai planifié")
+
+
 def job_watchdog() -> None:
     """Auto-supervision : alerte si aucun cycle réussi depuis WATCHDOG_MAX_AGE_MIN minutes."""
     ref = state.last_ok_at or state.started
     age_min = (time.monotonic() - ref) / 60
     if age_min > settings.watchdog_max_age_min and not state.watchdog_notified:
-        state.watchdog_notified = True
+        state.watchdog_notified = True                     # évite les doublons ; remis à False si l'envoi échoue
         logger.error("WATCHDOG : aucun cycle réussi depuis %.0f min", age_min)
         notify.notify_internal("AUTODO silencieux", f"Aucun cycle de supervision réussi depuis {age_min:.0f} minutes.\n"
-                                                    f"Dernière erreur : {state.last_error or 'aucune'}")
+                                                    f"Dernière erreur : {state.last_error or 'aucune'}"
+                                                    ).add_done_callback(_watchdog_delivery_done)
 
 
 def register_jobs(scheduler) -> None:
